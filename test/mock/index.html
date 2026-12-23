@@ -1,0 +1,222 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mock Roam</title>
+<!-- A stand-in for Roam's page, for checking Blackboard by eye: node dev-server.mjs, then
+     http://127.0.0.1:8765/test/mock/index.html. Data comes from fakeRoam and board.json; a reload
+     starts over. Class names and layout copy the parts of Roam that Blackboard relies on:
+     the top bar overlaps .roam-body-main, and .roam-main isn't positioned, so an element in it
+     is placed against .roam-body, which also holds the right sidebar and so is wider. -->
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --side: #f5f6f7; --line: #d8dbdf; --ink: #202b33; --link: #106ba3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1f2124; --side: #292b2f; --line: #44474c; --ink: #e4e6e8; --link: #6cb2e6; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 Inter, -apple-system, sans-serif; color: var(--ink); background: var(--bg); }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+  .roam-app { height: 100vh; overflow: hidden; }
+  .roam-body { position: relative; display: flex; height: 100%; }
+  .roam-main { flex: 1; min-width: 0; height: 100%; }
+  .roam-body-main { height: 100%; overflow: auto; padding: 77px 48px 48px; background: var(--bg); }
+  .rm-topbar { position: absolute; top: 0; left: 0; height: 45px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 30; }
+  .rm-find-or-create-wrapper { position: relative; margin-left: auto; }
+  .rm-find-or-create-wrapper input { width: 260px; font: inherit; padding: 3px 8px; }
+  .rm-find-or-create__menu { position: absolute; top: 34px; right: 0; width: 420px; max-height: 60vh; overflow: auto; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 20px #0004; }
+  .rm-find-or-create__menu:empty { display: none; }
+  .rm-find-or-create__menu div { padding: 6px 10px; cursor: pointer; }
+  .rm-find-or-create__menu div:hover { background: var(--side); }
+  .roam-sidebar-container { position: absolute; inset: 0 auto 0 0; width: 232px; padding: 60px 16px; background: var(--side); border-right: 1px solid var(--line); z-index: 40; transform: translateX(-100%); transition: transform .2s; }
+  .roam-sidebar-container.open { transform: none; }
+  .roam-sidebar-container a { display: block; padding: 4px 0; cursor: pointer; }
+  #right-sidebar { position: relative; flex: none; width: 0; overflow: hidden auto; background: var(--side); transition: width .2s; }
+  #right-sidebar.dragging { transition: none; }
+  .mock-resize { position: absolute; inset: 0 auto 0 0; width: 8px; cursor: col-resize; }
+  .rm-sidebar-window { margin: 12px; padding: 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+  .rm-sidebar-window header { display: flex; gap: 6px; font-size: 12px; opacity: .8; }
+  .rm-sidebar-window header span { flex: 1; }
+  .rm-block-main { display: flex; gap: 8px; }
+  .rm-bullet { flex: none; width: 7px; height: 7px; margin: 8px 3px; border-radius: 50%; background: #8a9ba8; cursor: grab; }
+  .rm-block-children { margin-left: 18px; }
+  .rm-block__input { flex: 1; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+  textarea.rm-block-input { flex: 1; font: inherit; color: inherit; background: none; border: 0; outline: 0; padding: 0; resize: none; field-sizing: content; }
+</style>
+
+<div class="roam-app">
+  <div class="roam-body">
+    <div class="roam-sidebar-container"></div>
+    <div class="roam-main">
+      <div class="rm-topbar">
+        <button id="menu">Menu</button>
+        <button id="board">Open board</button>
+        <div class="rm-find-or-create-wrapper">
+          <input id="find-or-create-input" placeholder="Find">
+          <div class="rm-find-or-create__menu"></div>
+        </div>
+        <button id="side">Sidebar</button>
+      </div>
+      <div class="roam-body-main"></div>
+    </div>
+    <div id="right-sidebar"><div class="mock-resize"></div><div class="mock-windows"></div></div>
+  </div>
+</div>
+
+<script type="module">
+import { fakeRoam } from "../helpers.mjs";
+import ext from "/extension.js";
+
+const { pages, layout } = await (await fetch("board.json")).json();
+const BOARD = pages[0].uid;
+pages[0].children.find((b) => b.string === "{{workbench}}").props = { "workbench-layout": JSON.stringify(layout) };
+const roam = fakeRoam(pages);
+const { ui, data } = roam.api;
+
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
+const nameOf = (b) => b.title ?? b.string;
+
+// ---- Blocks: click to edit, saved when the cursor leaves or on Escape, as in Roam. No Enter or Tab.
+
+function blockEl(uid, where) {
+  const b = roam.block(uid), box = el("div", "roam-block-container"), main = el("div", "rm-block-main"), bullet = el("span", "rm-bullet");
+  bullet.draggable = true;
+  bullet.addEventListener("dragstart", (e) => {
+    e.dataTransfer.effectAllowed = "all";
+    for (const type of ["roam/block-uid-list", "roam/block-uid-list-only-parents"]) e.dataTransfer.setData(type, uid);
+    e.dataTransfer.setData("text/plain", " ");
+  });
+  main.append(bullet, textEl(uid, where));
+  const kids = el("div", "rm-block-children");
+  kids.append(...b.children.map((k) => blockEl(k, where)));
+  box.append(main, kids);
+  return box;
+}
+function textEl(uid, where) {
+  const id = `block-input-${where}-${uid}`, { string } = roam.block(uid), text = el("div", "rm-block__input rm-block-text");
+  text.id = id;
+  const button = /^{{(blackboard|workbench)}}$/.exec(string);
+  if (button) text.append(el("button", "", button[1]));
+  else {
+    text.textContent = string;
+    text.addEventListener("click", () => {
+      const ta = el("textarea", "rm-block-input");
+      ta.id = id;
+      ta.value = roam.block(uid).string;
+      ta.addEventListener("keydown", (e) => { if (e.key === "Escape") ta.blur(); });
+      ta.addEventListener("blur", () => {
+        if (roam.block(uid) && ta.value !== roam.block(uid).string) data.block.update({ block: { uid, string: ta.value } });
+        ta.replaceWith(roam.block(uid) ? textEl(uid, where) : "");
+      }, { once: true });
+      text.replaceWith(ta);
+      ta.focus();
+    });
+  }
+  return text;
+}
+const drawInto = (host, uid, where) => {
+  const b = roam.block(uid);
+  if (!b) return host.replaceChildren(el("em", "", "This block was deleted"));
+  if (b.title == null) return host.replaceChildren(blockEl(uid, where));
+  host.replaceChildren(el("h1", "rm-title-display", b.title), ...b.children.map((k) => blockEl(k, where)));
+};
+let hosts = 0;
+ui.components.renderBlock = ({ uid, el: host }) => drawInto(host, uid, "card-" + ++hosts);
+ui.components.renderPage = ui.components.renderBlock;
+ui.components.unmountNode = ({ el: host }) => host.replaceChildren();
+
+// ---- The page, the sidebars and the top bar, redrawn after any change in Roam
+
+const main = $(".roam-body-main"), side = $("#right-sidebar"), windows = $(".mock-windows");
+let sideWidth = 420, sideOpen = false;
+// Leave alone whatever is being typed in.
+const redraw = (host, draw) => { if (!host.contains(document.activeElement)) draw(); };
+
+function drawWindows() {
+  windows.replaceChildren(...ui.rightSidebar.getWindows().map((w) => {
+    const uid = w["block-uid"] || w["page-uid"] || w["mentions-uid"], window = { type: w.type, "block-uid": uid };
+    const box = el("div", "rm-sidebar-window"), head = el("header"), body = el("div");
+    const button = (label, fn) => { const b = el("button", "", label); b.onclick = fn; return b; };
+    head.append(
+      el("span", "", w.type),
+      button(w["collapsed?"] ? "Expand" : "Collapse", () => ui.rightSidebar[w["collapsed?"] ? "expandWindow" : "collapseWindow"]({ window })),
+      button(w["pinned?"] ? "Unpin" : "Pin", () => ui.rightSidebar[w["pinned?"] ? "unpinWindow" : "pinWindow"]({ window })),
+      button("×", () => ui.rightSidebar.removeWindow({ window }))
+    );
+    if (!w["collapsed?"]) drawInto(body, uid, w["window-id"]);
+    box.append(head, body);
+    return box;
+  }));
+}
+function drawSidebar() {
+  side.style.width = sideOpen ? sideWidth + "px" : 0;
+}
+for (const [name, on] of [["open", true], ["close", false]]) {
+  const call = ui.rightSidebar[name];
+  ui.rightSidebar[name] = () => { sideOpen = on; drawSidebar(); return call(); };
+}
+const addWindow = ui.rightSidebar.addWindow;
+ui.rightSidebar.addWindow = (a) => { sideOpen = true; drawSidebar(); return addWindow(a); };
+
+roam.onChange = () => {
+  redraw(main, () => drawInto(main, roam.mainUid, "main"));
+  redraw(windows, drawWindows);
+  const hash = "#/app/mock/page/" + roam.mainUid;
+  if (location.hash !== hash) location.hash = hash; // Roam's address follows the page, so hashchange fires
+};
+const topbar = $(".rm-topbar");
+new ResizeObserver(() => { topbar.style.width = $(".roam-main").offsetWidth + "px"; }).observe($(".roam-main"));
+
+$(".mock-resize").addEventListener("pointerdown", (e) => {
+  const from = e.clientX, was = sideWidth;
+  e.target.setPointerCapture(e.pointerId);
+  side.classList.add("dragging");
+  e.target.onpointermove = (m) => { sideWidth = Math.max(200, was + from - m.clientX); drawSidebar(); };
+  e.target.onpointerup = () => { e.target.onpointermove = e.target.onpointerup = null; side.classList.remove("dragging"); };
+});
+$("#side").onclick = () => ui.rightSidebar[sideOpen ? "close" : "open"]();
+
+const left = $(".roam-sidebar-container");
+$("#menu").onclick = () => left.classList.add("open");
+left.append(...pages.map((p) => {
+  const a = el("a", "", p.title);
+  a.onclick = () => { left.classList.remove("open"); ui.mainWindow.openPage({ page: { uid: p.uid } }); };
+  return a;
+}));
+document.addEventListener("pointerdown", (e) => { if (!left.contains(e.target)) left.classList.remove("open"); });
+$("#board").onclick = () => window.__workbench.openBoardFor(BOARD);
+
+// Find: click opens in the main window, Shift-click (or Shift-Enter for the first) in the sidebar.
+const input = $("#find-or-create-input"), menu = $(".rm-find-or-create__menu");
+const everything = () => {
+  const out = [], walk = (uid) => { out.push(uid); roam.block(uid).children.forEach(walk); };
+  pages.forEach((p) => walk(p.uid));
+  return out;
+};
+const openResult = (uid, inSidebar) => {
+  input.value = "";
+  menu.replaceChildren();
+  const isPage = roam.block(uid).title != null;
+  if (inSidebar) ui.rightSidebar.addWindow({ window: { type: isPage ? "outline" : "block", "block-uid": uid } });
+  else if (isPage) ui.mainWindow.openPage({ page: { uid } });
+  else ui.mainWindow.openBlock({ block: { uid } });
+};
+input.addEventListener("input", () => {
+  const q = input.value.trim().toLowerCase();
+  const hits = q ? everything().filter((uid) => nameOf(roam.block(uid)).toLowerCase().includes(q)).slice(0, 12) : [];
+  menu.replaceChildren(...hits.map((uid) => {
+    const row = el("div", "", nameOf(roam.block(uid)));
+    row.dataset.uid = uid;
+    row.onclick = (e) => openResult(uid, e.shiftKey);
+    return row;
+  }));
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { input.value = ""; menu.replaceChildren(); }
+  if (e.key === "Enter" && menu.firstChild) openResult(menu.firstChild.dataset.uid, e.shiftKey);
+});
+
+// ---- Start
+
+window.roamAlphaAPI = roam.api;
+window.roam = roam; // for the console: roam.writes, roam.block(uid)
+roam.onChange();
+ext.onload();
+await window.__workbench.openBoardFor(BOARD);
+</script>
