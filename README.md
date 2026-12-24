@@ -4,7 +4,7 @@
 
 ![A Blackboard board: cards in colored sections, joined by arrows](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/board.png)
 
-**[Watch the demo](https://github.com/AaronJ16/roam-blackboard/releases/latest/download/blackboard-demo.mp4)** (just over three minutes, no sound)
+**[Watch the demo](https://aaronj16.github.io/roam-blackboard/)** (just over three minutes, no sound)
 
 Every card is a real Roam block or page. Edit it on the board or in the outline and it changes in both. References keep working, because nothing is copied. The board itself stores only where things sit.
 
