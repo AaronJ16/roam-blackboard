@@ -4,9 +4,11 @@
 
 ![A Blackboard board: cards in colored sections, joined by arrows](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/board.png)
 
-**[Watch the demo](https://github.com/AaronJ16/roam-blackboard/releases/latest/download/blackboard-demo.mp4)** (under two minutes, no sound)
+**[Watch the demo](https://github.com/AaronJ16/roam-blackboard/releases/latest/download/blackboard-demo.mp4)** (just over three minutes, no sound)
 
 Every card is a real Roam block or page. Edit it on the board or in the outline and it changes in both. References keep working, because nothing is copied. The board itself stores only where things sit.
+
+![The same board in dark mode](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/board-dark.png)
 
 Use it to outline an essay or a talk, sort research notes, plan a project, prepare a lesson, map an argument, or think through a decision.
 
