@@ -102,12 +102,12 @@ test("More holds the rest, with their keys, and Auto height only when there is o
   const t = await open(), more = () => t.press("More", t.root());
   await t.pick("c1");
   more();
-  assert.deepEqual(t.items(), ["Wrap in a sectionS", "Open in Roam", "Remove from board⌫"]);
+  assert.deepEqual(t.items(), ["Wrap in a sectionS", "Make a to-do⌘Enter", "Open in Roam", "Remove from board⌫"]);
   more(); // again closes it
   assert.equal(t.menu(), null);
   t.ext.fn.mutate(() => { t.ext.fn.cardById("c1").h = 400; });
   more();
-  assert.deepEqual(t.items(), ["Wrap in a sectionS", "Auto height", "Open in Roam", "Remove from board⌫"]);
+  assert.deepEqual(t.items(), ["Wrap in a sectionS", "Make a to-do⌘Enter", "Auto height", "Open in Roam", "Remove from board⌫"]);
   t.press("Auto height", t.menu());
   assert.deepEqual([t.ext.fn.cardById("c1").h, t.menu()], [undefined, null]);
   await t.pick("n1");

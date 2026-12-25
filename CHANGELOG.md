@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- ⌘Enter makes a selected card a to-do, then done, then neither. It is also in the card's ⋯ menu
+- Linked references (R) has a **Mentioned here** tab: the blocks and pages a card refers to, to place on the board
+
 ## 1.0.0
 
 First public release.

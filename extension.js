@@ -2854,7 +2854,7 @@ function buildDom() {
   const showChrome = h("button", "wb-chrome-show wb-pill", { html: ICON_SHOW, title: "Show interface (⌘\\)", onclick: () => setChrome(true) });
 
   const hints = h("div", "wb-hints", {
-    text: keyNames("Double-click: new card · Drag empty: select · Scroll, ⌘-drag or right-drag: pan · Pinch / ⌘+scroll: zoom · N or ⌥-double-click: note (board only) · B: go to another board · R: linked references · S: section · ⇧O: outline · P: present · ⌘K: add · Arrows: nudge · ⌘D: duplicate · ⌘C/⌘V: copy, paste · ⌥-drag: no snapping · Hold a dragged card over another to combine"),
+    text: keyNames("Double-click: new card · Drag empty: select · Scroll, ⌘-drag or right-drag: pan · Pinch / ⌘+scroll: zoom · N or ⌥-double-click: note (board only) · B: go to another board · R: linked references · S: section · ⇧O: outline · P: present · ⌘K: add · ⌘Enter: to-do, done · Arrows: nudge · ⌘D: duplicate · ⌘C/⌘V: copy, paste · ⌥-drag: no snapping · Hold a dragged card over another to combine"),
   });
   const seltools = h("div", "wb-seltools wb-pill");
   seltools.style.display = "none";
@@ -4390,6 +4390,8 @@ function renderSelTools() {
         menu.append(b);
       };
       item("Wrap in a section", "S", wrapSection);
+      const box = pickedBlock() && (B.content.get(one.uid).title.match(CHECKBOX_RE) || [])[2];
+      if (pickedBlock()) item(box === "TODO" ? "Mark as done" : box ? "Remove the checkbox" : "Make a to-do", "⌘Enter", () => cycleTask(one.id));
       if (one.h) item("Auto height", "", () => mutate(() => delete one.h));
       if (!one.note) item("Open in Roam", "", () => openInRoam(one.uid));
       item("Remove from board", "⌫", removeSelection);
@@ -5349,6 +5351,9 @@ function onKeyDown(e) {
   else if (!mod && NUDGE[e.key] && B.sel.size && !B.editing) nudge(e.key, e.shiftKey ? 50 : 10);
   else if (!mod && (e.key === "Backspace" || e.key === "Delete")) removeSelection();
   else if (!mod && e.key === "Enter" && B.sel.size === 1 && cardById([...B.sel][0])) enterEdit([...B.sel][0]);
+  else if (mod && e.key === "Enter" && !e.shiftKey && !e.altKey && !B.editing && pickedBlock()) {
+    if (!e.repeat) cycleTask([...B.sel][0]);
+  }
   else if (!mod && k === "o" && e.shiftKey) toggleOutline();
   else if (!mod && k === "o" && B.sel.size === 1 && cardById([...B.sel][0]) && !cardById([...B.sel][0]).note) showCard([...B.sel][0], { open: true });
   else if (!mod && k === "s" && [...B.sel].some((id) => cardById(id))) wrapSection();
@@ -6965,6 +6970,34 @@ async function combineCards(srcId, dstId, before) {
 // column to the right, or in the nearest free spot. Block children are promoted to
 // siblings right after the card block; a page card's children stay where they are and
 // are just placed.
+// The text with its checkbox a step on: none, to do, done, none. The rest stays as it is.
+const CHECKBOX_RE = /^(\{\{(?:\[\[)?)(TODO|DONE)((?:\]\])?\}\}) ?/;
+function nextTask(text) {
+  const m = text.match(CHECKBOX_RE);
+  if (!m) return "{{[[TODO]]}} " + text;
+  return m[2] === "TODO" ? text.replace("TODO", "DONE") : text.slice(m[0].length);
+}
+// The one selected card, if it shows a block.
+function pickedBlock() {
+  const c = B.sel.size === 1 && cardById([...B.sel][0]), ct = c && !c.note && B.content.get(c.uid);
+  return ct && !ct.isPage && !ct.missing ? c : null;
+}
+async function cycleTask(id) {
+  if (mustWait() && !(await myTurn())) return;
+  const board = B, c = cardById(id);
+  if (!c) return;
+  await changeRoam(async ({ write, stop }) => {
+    await board.roamSaved; // text just typed in Roam
+    const text = undoTarget({ uid: c.uid, str: "" });
+    if (text == null) stop("That block is gone");
+    await write(c.uid, nextTask(text));
+  }, (ops) => {
+    pushRoamUndo(startStep(), ops);
+    refreshContent(c.uid);
+    renderAll();
+  });
+}
+
 async function splitCard(id) {
   if (mustWait() && !(await myTurn())) return;
   const c = cardById(id);
@@ -7177,11 +7210,13 @@ function refsButton(c) {
 function refSubjects() {
   const secs = B.layout.sections.filter((s) => B.sel.has(s.id)), real = B.layout.cards.filter((c) => !c.note);
   const picked = real.filter((c) => B.sel.has(c.id) || secs.some((s) => centerIn(cardRect(c), s)));
-  const from = picked.length ? picked : real, first = [], said = new Map();
+  const from = picked.length ? picked : real, first = [], out = [], said = new Map();
   if (!picked.length) first.push({ uid: B.pageUid, name: boardName(B.pageTitle).short });
   else if (picked.length === 1 && B.sel.has(picked[0].id)) {
     const { uid } = picked[0], ct = B.content.get(uid) || {};
     first.push({ uid, name: ct.isPage ? boardName(ct.title).short : "This card" });
+    const n = mentionsOf(uid).length;
+    if (n) out.push({ uid, name: "Mentioned here", n, out: true });
   }
   for (const c of from) for (const [uid, title] of (B.content.get(c.uid) || {}).refs || []) {
     if (title == null || isToolPage(title) || first.some((x) => x.uid === uid)) continue;
@@ -7191,7 +7226,45 @@ function refSubjects() {
   }
   const pages = [...said.values()], counts = refCounts([...first, ...pages].map((x) => x.uid));
   for (const x of [...first, ...pages]) x.n = counts.get(x.uid) || 0;
-  return [...first, ...pages.filter((x) => x.n > x.cards).sort((a, b) => (a.n > REFS_SHOWN) - (b.n > REFS_SHOWN) || b.cards - a.cards)].slice(0, REF_TABS);
+  return [...first, ...out, ...pages.filter((x) => x.n > x.cards).sort((a, b) => (a.n > REFS_SHOWN) - (b.n > REFS_SHOWN) || b.cards - a.cards)].slice(0, REF_TABS);
+}
+
+// How a block is listed: its text and where it is. `up` holds what it sits in, its page first.
+function refRow(r, up) {
+  const under = up.length > 1 ? plain(up.at(-1)[":block/string"] || "").slice(0, 80) : "", text = r[":block/string"];
+  const { full, short, path } = boardName(up[0][":node/title"]);
+  return { uid: r[":block/uid"], text, where: (under ? `${short} › ${under}` : short) + (path && " · " + path), find: `${full} ${under} ${text} ${plain(text)}`.toLowerCase() };
+}
+
+// The other way round: the blocks and pages a card refers to, anywhere in it, in the order it says
+// them. Not what is in the card itself, the board's own page, or pages that only style or run something.
+function mentionsOf(uid) {
+  const inside = new Set(), found = new Map();
+  const walk = (n) => {
+    inside.add(n[":block/uid"]);
+    const text = n[":block/string"] || "", at = (x) => { const i = text.indexOf(x[":node/title"] ?? x[":block/uid"]); return i < 0 ? Infinity : i; };
+    const refs = (n[":block/refs"] || []).map((x) => [at(x), x]).sort((a, b) => (a[0] === b[0] ? 0 : a[0] - b[0]));
+    for (const [, x] of refs) if (!found.has(x[":block/uid"])) found.set(x[":block/uid"], x);
+    for (const k of sortKids(n[":block/children"])) if (!isAside(k[":block/string"])) walk(k);
+  };
+  const top = pullTree(uid), items = [];
+  if (top) walk(top);
+  for (const [u, x] of found) {
+    const title = x[":node/title"];
+    if (inside.has(u) || u === B.pageUid || (title != null && isToolPage(title))) continue;
+    if (title != null) { items.push({ uid: u, text: title, where: "Page", find: title.toLowerCase(), over: [] }); continue; }
+    const r = api().pull(REF_PULL, [":block/uid", u]), up = [];
+    if (!r || r[":block/string"] == null || isAside(r[":block/string"])) continue;
+    for (let y = r; (y = (y[":block/_children"] || [])[0]); ) up.unshift(y);
+    if (up[0] && up[0][":node/title"] != null) items.push({ ...refRow(r, up), over: up.map((y) => y[":block/uid"]) });
+  }
+  return items;
+}
+// Those to list, without the ones on the board already, inside another card or as one.
+function mentionsLeft(uid) {
+  const placed = new Set(B.layout.cards.filter((c) => !c.note).map((c) => c.uid)), all = mentionsOf(uid);
+  const items = all.filter((x) => !placed.has(x.uid) && !x.over.some((o) => placed.has(o)));
+  return { items, onBoard: all.length - items.length, under: 0 };
 }
 
 // The blocks to list for one of those, newest page first and in page order, and how many are left
@@ -7211,10 +7284,9 @@ function refsTo(uid) {
     if (placed.has(u) || over.some((x) => placed.has(x))) { onBoard++; continue; }
     const top = over.find((x) => all.has(x));
     if (top) { inside.push({ top, find: `${r[":block/string"]} ${plain(r[":block/string"])}`.toLowerCase() }); continue; }
-    const pageUid = page[":block/uid"], under = up.length > 1 ? plain(up.at(-1)[":block/string"] || "").slice(0, 80) : "";
+    const pageUid = page[":block/uid"];
     newest.set(pageUid, Math.max(newest.get(pageUid) || 0, r[":edit/time"] || 0));
-    const { full, short, path } = boardName(page[":node/title"]), text = r[":block/string"];
-    items.push({ uid: u, text, pageUid, where: (under ? `${short} › ${under}` : short) + (path && " · " + path), find: `${full} ${under} ${text} ${plain(text)}`.toLowerCase(), path: [...up.slice(1), r].map((x) => x[":block/order"] || 0) });
+    items.push({ ...refRow(r, up), pageUid, path: [...up.slice(1), r].map((x) => x[":block/order"] || 0) });
   }
   const byPath = (a, b) => { for (let i = 0; ; i++) if (a[i] !== b[i]) return (a[i] ?? -1) - (b[i] ?? -1); else if (a[i] == null) return 0; };
   items.sort((a, b) => newest.get(b.pageUid) - newest.get(a.pageUid) || a.pageUid.localeCompare(b.pageUid) || byPath(a.path, b.path));
@@ -7245,7 +7317,7 @@ function openRefs(only) {
 
   const load = () => {
     failed = false;
-    try { ({ items, onBoard, under } = tabs.length ? refsTo(tabs[tab].uid) : { items: [], onBoard: 0, under: 0 }); } catch (e) {
+    try { ({ items, onBoard, under } = tabs.length ? (tabs[tab].out ? mentionsLeft : refsTo)(tabs[tab].uid) : { items: [], onBoard: 0, under: 0 }); } catch (e) {
       console.error("[blackboard] couldn't list references", e);
       items = [];
       onBoard = under = 0;
@@ -7255,7 +7327,7 @@ function openRefs(only) {
   const note = (text) => list.append(h("div", "wb-pal-empty", { text }));
   const draw = () => {
     strip.replaceChildren(...tabs.map((x, i) => {
-      const b = h("button", "wb-btn wb-ref-tab" + (i === tab ? " wb-on" : ""), { title: "References to " + x.name, onclick: () => show(i) });
+      const b = h("button", "wb-btn wb-ref-tab" + (i === tab ? " wb-on" : ""), { title: x.out ? "What this card refers to" : "References to " + x.name, onclick: () => show(i) });
       b.append(h("span", "", { text: x.name }), h("span", "wb-ref-n", { text: " " + x.n }));
       return b;
     }));
@@ -7308,6 +7380,12 @@ function openRefs(only) {
     else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (rows[active]) choose(rows[active], e.metaKey || e.ctrlKey); }
   });
   load();
+  if (!items.length && !failed && tabs[1] && tabs[1].out) {
+    // Nothing to place there, so it opens on what the card refers to, if that has any.
+    tab = 1;
+    load();
+    if (!items.length) { tab = 0; load(); }
+  }
   find();
   input.focus();
 }

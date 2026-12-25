@@ -24,8 +24,8 @@ const GRAPH = (cards, more = {}) => [
 ];
 const TWO = () => [card("c1", "verse-000", 100), card("c2", "lone", 600)];
 
-async function start(cards = TWO(), more) {
-  const t = realBoard(GRAPH(cards, more)), { fn } = t.ext;
+async function start(cards = TWO(), more, graph = GRAPH(cards, more)) {
+  const t = realBoard(graph), { fn } = t.ext;
   t.roam.mainUid = "essay";
   fn.onload();
   fn.openBoardFor("essay");
@@ -53,7 +53,7 @@ test("R on a card lists what refers to it, and tabs for the pages it mentions", 
   const t = await start();
   t.ext.fn.select(["c1"]);
   await t.key("r");
-  assert.deepEqual(t.tabs(), ["This card 2*", "Harbor 32 6", "Grace 2"]);
+  assert.deepEqual(t.tabs(), ["This card 2*", "Mentioned here 2", "Harbor 32 6", "Grace 2"]);
   assert.deepEqual(t.rows(), [["On The tide was out", "New · notes"], ["The verse again: The tide was out", "Essay"]]);
 });
 
@@ -62,10 +62,12 @@ test("references are newest page first, in page order, under the block they sit 
   t.ext.fn.select(["c1"]);
   await t.key("r");
   await t.key("Tab");
-  assert.equal(t.tabs()[1], "Harbor 32 6*");
+  await t.key("Tab");
+  assert.equal(t.tabs()[2], "Harbor 32 6*");
   // Not the page's own block, the one in this card, or old-2a, which comes with old-2.
   assert.deepEqual(t.rows(), [["First on Harbor 32", "New · notes"], ["Second on Harbor 32", "January 1st, 2026 › Reading"], ["Third on Harbor 32", "January 1st, 2026"]]);
   assert.match(t.says(), /1 more is on the board/);
+  await t.key("Tab", { shiftKey: true });
   await t.key("Tab", { shiftKey: true });
   assert.equal(t.tabs()[0], "This card 2*");
 });
@@ -138,6 +140,7 @@ test("typing filters by text and page, and Escape closes", async () => {
   t.ext.fn.select(["c1"]);
   await t.key("r");
   await t.key("Tab");
+  await t.key("Tab");
   await t.type("january third");
   assert.deepEqual(t.texts(), ["Third on Harbor 32"]);
   await t.type("zebra");
@@ -172,6 +175,7 @@ test("a reference under a listed one is counted, and found by its own text", asy
   t.ext.fn.select(["c1"]);
   await t.key("r");
   assert.doesNotMatch(t.says(), /under/);
+  await t.key("Tab");
   await t.key("Tab");
   assert.match(t.says(), /1 more is under these and comes along/);
   await t.type("more on");
@@ -223,6 +227,7 @@ test("Place all places what the filter leaves, as one step", async () => {
   const t = await start();
   t.ext.fn.select(["c1"]);
   await t.key("r");
+  await t.key("Tab");
   await t.key("Tab");
   assert.match(t.all(), /Place all 3/);
   await t.type("january");
@@ -384,4 +389,60 @@ test("reference lines aren't in the layout, can't be clicked, and don't change t
   assert.equal(t.ext.B.els.edgesSvg.querySelectorAll(".wb-edge-hit").length, 0);
   await t.clock.advance(2000);
   assert.deepEqual(t.roam.writes, []);
+});
+
+// ---- what a card refers to
+
+// c1 refers to a block with children, a page, itself, a tool page, its own child, and one that is gone.
+const outward = (cards, string = "On [[Quiet]], [an alias](((old-2))), ((old-2)), ((src-kid)), ((src)) and ((gone-0000)) {{[[TODO]]}}") => {
+  const g = GRAPH(cards);
+  g[0].children.push(b("src", string, 1, [b("src-kid", "Then ((new-2)) and [[Essay]]", 1)]), b("cm", "[[roam/comments]]", 1));
+  return g;
+};
+async function startOut(cards = [card("c1", "src", 100)], string) {
+  const t = await start(cards, {}, outward(cards, string));
+  t.ext.fn.select(["c1"]);
+  return t;
+}
+
+test("Mentioned here lists what the card refers to, in the order it is said, and none twice", async () => {
+  const t = await startOut();
+  await t.key("r");
+  assert.equal(t.tabs()[1], "Mentioned here 3*"); // no block outside the card refers to it, so the list opens here
+  assert.deepEqual(t.rows(), [["Quiet", "Page"], ["Third on Harbor 32", "January 1st, 2026"], ["On The tide was out", "New · notes"]]);
+});
+
+test("the list opens on what refers to the card when something does", async () => {
+  const t = await start();
+  t.ext.fn.select(["c1"]);
+  await t.key("r");
+  assert.equal(t.tabs()[0], "This card 2*");
+});
+
+test("Enter places a page or block the card mentions, the same one, and ⌘Z takes it off", async () => {
+  const t = await startOut();
+  await t.key("r");
+  await t.key("Enter");
+  assert.deepEqual(t.uids(), ["src", "quiet"]);
+  assert.ok(t.roam.writes.every(([call, w]) => call === "data.block.update" && w.block.uid === "wb")); // only the layout
+  await t.key("z", { metaKey: true });
+  assert.deepEqual(t.uids(), ["src"]);
+});
+
+test("what the card mentions and is on the board already is only counted", async () => {
+  const t = await startOut([card("c1", "src", 100), card("c2", "quiet", 600), card("c3", "new-2", 1100)]);
+  await t.key("r");
+  assert.deepEqual(t.texts(), ["Third on Harbor 32"]);
+  assert.match(t.says(), /2 more are on the board already/);
+});
+
+test("a card that mentions nothing has no such tab, nor do several cards", async () => {
+  const t = await start();
+  t.ext.fn.select(["c2"]);
+  await t.key("r");
+  assert.deepEqual(t.tabs(), ["This card 0*"]);
+  await t.key("Escape");
+  t.ext.fn.select(["c1", "c2"]);
+  await t.key("r");
+  assert.ok(!t.tabs().some((x) => x.startsWith("Mentioned")));
 });

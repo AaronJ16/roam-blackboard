@@ -53,6 +53,8 @@ Undo (⌘Z) and redo (⇧⌘Z) cover all of it, including the changes to your bl
 
 **The toolbar** above a selected card has its color, **Edit**, **Open**, **Split**, **References** when something refers to it, and **⋯** for the rest.
 
+**Tasks.** ⌘Enter on a selected card makes it a to-do, then marks it done, then takes the checkbox off. It is Roam's own `{{[[TODO]]}}`, so your queries see it.
+
 **Links.** Click a page link, tag or block reference on a card to go there, or ⇧-click to open it in the sidebar.
 
 **Pull cards out of cards.** Hover a line on a card and drag the grip at its left onto the canvas. The block moves to the board's page and keeps its uid, so references to it keep working. Drop it on another card to move it there instead. Hold ⌥ as you drop to leave a `((reference))` behind. The button at the end of the formatting bar pulls out selected text the same way.
@@ -70,6 +72,8 @@ Undo (⌘Z) and redo (⇧⌘Z) cover all of it, including the changes to your bl
 ## Linked references
 
 **R** lists the blocks that refer to the selected card and to the pages it mentions. With nothing selected, it starts from the board's own page. Type to filter, Enter to place one, or **Place all**. They are the same blocks, never copies.
+
+For one card, the **Mentioned here** tab goes the other way: it lists the blocks and pages that card refers to, so you can bring those onto the board too.
 
 Thin dotted lines join cards that refer to each other. They show for the selected cards; **⇧R** keeps them all on.
 
@@ -100,6 +104,7 @@ Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 | ⌘F | Find on the board |
 | ⌘K | Add a block or page |
 | Enter / Escape | Edit the card / leave it |
+| ⌘Enter | Make the card a to-do, then done, then neither |
 | O / ⇧O | Open in the sidebar / show the outline |
 | S / N | Section around the selection / new note |
 | R / ⇧R | Linked references / show all reference lines |
