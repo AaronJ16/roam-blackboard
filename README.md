@@ -114,7 +114,7 @@ Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 
 **Keyboard & mouse shortcuts** in the **⋯** menu shows these on the board.
 
-**Touch:** one finger pans, two fingers pan and zoom, a tap selects, a second tap edits. Drag a selected card to move it, double-tap the canvas for a new card, and hold a card to select several. Touch support is new, so [reports](https://github.com/AaronJ16/roam-blackboard/issues) from tablets are welcome.
+**Touch:** one finger pans, two fingers pan and zoom, a tap selects, a second tap edits. Drag a selected card to move it, double-tap the canvas for a new card, and hold a card to select several. Touch support is new.
 
 ## Your data
 
@@ -130,11 +130,5 @@ Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 - ⌘Z pressed in Roam can also take back the board's last change. The board offers to put it back.
 - If Roam doesn't answer within 5 seconds, a message names the page to check, and the board can be used again.
 - A page's Roam comments stay off the board.
-
-## Questions, bugs, ideas
-
-[Open an issue](https://github.com/AaronJ16/roam-blackboard/issues). For a bug, say which browser or app you use, and what the page looked like before and after. Please leave private notes out of screenshots.
-
-Blackboard was inspired by [Heptabase](https://heptabase.com), and isn't affiliated with it.
 
 [Changelog](https://github.com/AaronJ16/roam-blackboard/blob/main/CHANGELOG.md) · [Contributing](https://github.com/AaronJ16/roam-blackboard/blob/main/CONTRIBUTING.md) · [MIT license](https://github.com/AaronJ16/roam-blackboard/blob/main/LICENSE)
