@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Text in an open card runs to the card's edge, and no longer wraps early
+
 ## 1.2.1
 
 - A board starts in the font Roam itself uses, going by the first font in its list, not the backups

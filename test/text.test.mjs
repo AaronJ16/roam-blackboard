@@ -1,4 +1,4 @@
-// The card font chosen in the ⋯ menu.
+// How card text looks: the font chosen in the ⋯ menu, and the room it gets in an open card.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { realBoard } from "./fake-dom.mjs";
@@ -59,4 +59,9 @@ test("a board starts in the font Roam itself uses: the first in its list, whatev
   assert.equal(start('"Fira Code", Inter'), "mono");
   assert.equal(start("Inter, monospace"), "sans");
   assert.equal(start(""), "sans");
+});
+
+test("text in an open card runs to the card's edge: Roam's 116px strip beside each line is dropped", async () => {
+  const t = await open(), css = t.page.head.children.map((el) => el.textContent).join("\n");
+  assert.match(css, /\.wb-card\.wb-editing \.wb-roam \.rm-block-separator \{[^}]*min-width: 0 !important/);
 });

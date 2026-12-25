@@ -226,6 +226,8 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-card.wb-editing .wb-roam .controls { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; height: calc(16px * var(--fs, 1) * var(--bb, 1) * 1.55) !important; }
 /* Roam keeps a 24px slot right of each line (reference counts); let text run into it, as on the board. */
 .wb-card.wb-editing .wb-roam .rm-block-main > .rm-block-separator + * { margin-right: -24px !important; }
+/* Roam also keeps a strip at least 116px wide between a line and that slot, which would wrap the text early. */
+.wb-card.wb-editing .wb-roam .rm-block-separator { min-width: 0 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-1 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.15em !important; font-size: calc(24px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.25 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-2 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.1em !important; font-size: calc(20px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.3 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-3 > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-size: calc(16.8px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.55 !important; }
