@@ -2650,10 +2650,14 @@ const FONTS = [
 ];
 function defaultFont() {
   const el = document.querySelector(".rm-block-text");
-  const fam = el ? getComputedStyle(el).fontFamily : "";
-  if (/iA Writer Quattro/i.test(fam)) return "ia";
-  if (/Atkinson Hyperlegible/i.test(fam)) return "atkinson";
-  if (/mono|Fira Code|Menlo|Courier/i.test(fam)) return "mono";
+  return fontFor(el ? getComputedStyle(el).fontFamily : "");
+}
+// The card font closest to a CSS font list. Only the first name counts; the rest are backups.
+function fontFor(list) {
+  const first = list.split(",")[0];
+  if (/Atkinson Hyperlegible/i.test(first)) return "atkinson";
+  if (/iA Writer Quattro/i.test(first)) return "ia";
+  if (/mono|Fira Code|Menlo|Courier/i.test(first)) return "mono";
   return "sans";
 }
 function applyFont() {

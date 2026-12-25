@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- A board starts in the font Roam itself uses, going by the first font in its list, not the backups
+
 ## 1.2.0
 
 - Atkinson Hyperlegible is a card font, in the ⋯ menu. It is built in, so nothing is downloaded

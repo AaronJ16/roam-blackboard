@@ -50,3 +50,13 @@ test("Atkinson Hyperlegible comes with the extension: regular, bold and italics,
   }
   assert.doesNotMatch(css, /url\(["']?(https?:)?\/\//);
 });
+
+test("a board starts in the font Roam itself uses: the first in its list, whatever the backups are", () => {
+  const { ext } = realBoard(TOWN());
+  const start = (list) => ext.fn.fontFor(list);
+  assert.equal(start('"Atkinson Hyperlegible", "iA Writer Quattro V", "IBM Plex Sans"'), "atkinson");
+  assert.equal(start('"iA Writer Quattro V", "Atkinson Hyperlegible"'), "ia");
+  assert.equal(start('"Fira Code", Inter'), "mono");
+  assert.equal(start("Inter, monospace"), "sans");
+  assert.equal(start(""), "sans");
+});
