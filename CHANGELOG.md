@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Atkinson Hyperlegible is a card font, in the ⋯ menu. It is built in, so nothing is downloaded
 
