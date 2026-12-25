@@ -45,7 +45,7 @@ Undo (⌘Z) and redo (⇧⌘Z) cover all of it, including the changes to your bl
 - **Docked** is the default: the board fills Roam's main area, and Roam's sidebars, search and menus work beside it. The dock button switches to **full screen** and back.
 - Keys and pastes go to whatever you clicked last, the board or Roam. That includes ⌘Z.
 - Going to another page saves and closes the board.
-- The board follows Roam's light or dark theme. The **⋯** menu can set it, along with the font and text size.
+- The board follows Roam's light or dark theme. The **⋯** menu can set it, along with the text size and the card font: Sans, iA Writer, Mono or Atkinson Hyperlegible.
 
 ## Cards
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Atkinson Hyperlegible is a card font, in the ⋯ menu. It is built in, so nothing is downloaded
+
 ## 1.1.0
 
 - ⌘Enter makes a selected card a to-do, then done, then neither. It is also in the card's ⋯ menu
