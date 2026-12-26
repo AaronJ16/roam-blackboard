@@ -212,6 +212,18 @@ test("Enter places the chosen one beside the card, as the same block, and ⌘Z t
   assert.deepEqual(t.uids(), ["verse-000", "lone"]);
 });
 
+test("a reference placed near a section's edge goes wholly inside the section", async () => {
+  const sec = { id: "s1", title: "One", color: "blue", x: 60, y: 260, w: 700, h: 180 };
+  const t = await start(TWO().slice(0, 1), { sections: [sec] });
+  t.ext.fn.select(["c1"]);
+  await t.key("r");
+  await t.key("Enter");
+  await t.clock.advance(200);
+  const made = t.ext.B.layout.cards[1], s = t.ext.B.layout.sections[0];
+  const h = t.ext.fn.cardRect(made).h;
+  assert.ok(made.x >= s.x && made.x + made.w <= s.x + s.w && made.y >= s.y && made.y + h <= s.y + s.h, JSON.stringify([made, s]));
+});
+
 test("⌘Enter places one and keeps the list, without it", async () => {
   const t = await start();
   t.ext.fn.select(["c1"]);

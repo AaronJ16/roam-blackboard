@@ -106,3 +106,29 @@ test("mouse wheel notches zoom in eased steps that add up; a pinch follows the f
   wheel(-4);
   assert.ok(Math.abs(t.ext.B.view.s - 0.64 * Math.exp(0.042)) < 0.001);
 });
+
+test("a pinch or a pan during a notch's ease is kept, and no single step zooms more than a notch", async () => {
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0)] }, { s: 1 });
+  const vp = t.ext.B.els.viewport;
+  const wheel = (deltaY) => t.page.send(vp, "wheel", { deltaY, ctrlKey: true, clientX: 300, clientY: 300 });
+  wheel(100);
+  await t.clock.advance(60);
+  const mid = t.ext.B.view.s;
+  assert.ok(mid < 1 && mid > 0.8, "partway");
+  wheel(-4);
+  const kept = t.ext.B.view.s;
+  assert.ok(Math.abs(kept - mid * Math.exp(0.042)) < 0.001);
+  await t.clock.advance(400);
+  assert.equal(t.ext.B.view.s, kept, "the ease stopped where the pinch took over");
+  wheel(100);
+  await t.clock.advance(60);
+  const x = t.ext.B.view.x;
+  t.page.send(vp, "wheel", { deltaX: 30, deltaY: 0, clientX: 300, clientY: 300 });
+  const panned = t.ext.B.view.x;
+  assert.ok(panned < x);
+  await t.clock.advance(400);
+  assert.equal(t.ext.B.view.x, panned);
+  const before = t.ext.B.view.s;
+  wheel(-49);
+  assert.ok(Math.abs(t.ext.B.view.s - before * 1.25) < 0.001);
+});

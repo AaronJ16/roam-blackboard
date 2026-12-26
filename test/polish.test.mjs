@@ -91,7 +91,7 @@ test("each kind of selection has a short toolbar", async () => {
   await t.pick("n1");
   assert.deepEqual(t.tools(), ["Color", "Edit", "Make block", "More"]);
   await t.pick("c1", "c2");
-  assert.deepEqual(t.tools(), ["Color", "Section", "Remove"]);
+  assert.deepEqual(t.tools(), ["Color", "Section", "Arrange", "Remove"]);
   await t.pick("s1");
   assert.deepEqual(t.tools(), ["Color", "Rename", "Remove"]);
   await t.pick("s1", "c1");

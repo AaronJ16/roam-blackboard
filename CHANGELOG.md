@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- A card whose page has a board of its own, or that mentions such a page, has a **Board** button. A page card with a board is marked
+- **Arrange** for two or more selected cards: align six ways, space evenly, and Auto height for all of them
+- References placed beside a card near a section's edge go wholly inside the section
+- Redo of a paste gives the blocks that referred to the pasted one their references back
+- A board opened after Roam was closed in the middle of a change says so
+- A pinch or a pan during a mouse wheel notch's ease is kept, no single wheel step zooms more than a notch, and a dragged card keeps its shadow when zoomed out
+
 ## 1.3.0
 
 - Zoomed out, only section labels keep their size. Each stays on its section and, below 42%, is cut at its section's width. Labels no longer move to free space, and titles are no longer drawn over cards; hovering a card too small to read still shows its title

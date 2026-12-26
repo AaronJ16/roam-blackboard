@@ -286,3 +286,42 @@ test("the board's title opens the list, and shows the full title on hover", asyn
   title.click();
   assert.ok(t.list());
 });
+
+const SERIES = () => [...GRAPH(), { uid: "series", title: "Series", children: [
+  { uid: "seriesWb", string: "{{blackboard}}", time: 50, props: saved([card("p1", "port"), card("p2", "other", { x: 600 }), card("p3", "mention", { x: 1100 }), card("p4", "one-link", { x: 1600 })]) },
+  { uid: "mention", string: "See [[Port]] and [[work/Strategy/Retail]] and [[Other]]" },
+  { uid: "one-link", string: "Start at [[Port]]" },
+] }];
+
+test("a card whose page has a board opens it from the toolbar, and a page card with a board is marked", async () => {
+  const t = await start("series", SERIES());
+  await t.open("series");
+  const buttons = () => t.ext.B.els.seltools.querySelectorAll("button").map((x) => x.textContent).filter((x) => /^Boards?$/.test(x));
+  const el = (id) => t.ext.B.cardEls.get(id);
+  assert.deepEqual(["p1", "p2", "p3", "p4"].map((id) => el(id).classList.contains("wb-hasboard")), [true, false, false, false]);
+  t.ext.fn.select(["p2"]);
+  assert.deepEqual(buttons(), []);
+  t.ext.fn.select(["p3"]);
+  assert.deepEqual(buttons(), ["Boards"]);
+  t.ext.fn.select(["p4"]);
+  assert.deepEqual(buttons(), ["Board"]);
+  t.ext.fn.select(["p1"]);
+  assert.deepEqual(buttons(), ["Board"]);
+  t.ext.B.els.seltools.querySelectorAll("button").find((x) => x.textContent === "Board").click();
+  await t.clock.advance(1500);
+  assert.equal(t.ext.B.pageUid, "port");
+  // B then Enter comes back.
+  await t.key("b");
+  await t.key("Enter");
+  assert.equal(t.ext.B.pageUid, "series");
+});
+
+test("a card for the open board's own page has no Board button", async () => {
+  const graph = SERIES();
+  graph.at(-1).children[0].props = saved([card("p1", "series")]);
+  const t = await start("series", graph);
+  await t.open("series");
+  t.ext.fn.select(["p1"]);
+  assert.deepEqual(t.ext.B.els.seltools.querySelectorAll("button").map((x) => x.textContent).filter((x) => /^Boards?$/.test(x)), []);
+  assert.ok(!t.ext.B.cardEls.get("p1").classList.contains("wb-hasboard"));
+});

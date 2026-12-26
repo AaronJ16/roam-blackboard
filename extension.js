@@ -140,6 +140,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-title { font-size: calc(22px * var(--fs, 1) * var(--tb, 1)); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; word-wrap: break-word; }
 .wb-title:empty::before { content: "Untitled"; color: #a3a7ae; }
 .wb-pagecard .wb-title::before { content: "▤  "; color: #9aa0a8; font-weight: 400; }
+.wb-pagecard.wb-hasboard .wb-title::before { content: "▦  "; color: #4f7cff; }
 .wb-body { margin-top: 10px; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.55; color: #3a3f46; word-wrap: break-word; }
 .wb-body:empty { display: none; }
 /* Body lines start at the title's left edge, with no guide line. */
@@ -194,7 +195,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 /* The title of a card too small to read, on hover. */
 .wb-peek { position: absolute; left: 0; top: 0; z-index: 9; max-width: min(320px, calc(100% - 12px)); padding: 5px 9px; border-radius: 7px; pointer-events: none;
   background: #23272d; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
-.wb-far .wb-card { box-shadow: none; }
+.wb-far .wb-card:not(.wb-dragging) { box-shadow: none; }
 .wb-far .wb-handle, .wb-far .wb-card .wb-rs { display: none; }
 
 .wb-roam { display: none; }
@@ -514,7 +515,7 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 .wb-dark .wb-eend:hover { background: #6f93ff; }
 .wb-dark .wb-card { border-color: rgba(255,255,255,0.07); box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 8px 20px -10px rgba(0,0,0,0.5); }
 .wb-dark .wb-card:hover { box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px -10px rgba(0,0,0,0.6); }
-.wb-dark .wb-far .wb-card, .wb-dark.wb-far .wb-card { box-shadow: none; }
+.wb-dark .wb-far .wb-card:not(.wb-dragging), .wb-dark.wb-far .wb-card:not(.wb-dragging) { box-shadow: none; }
 .wb-dark .wb-title:empty::before { color: #6e7178; }
 .wb-dark .wb-body { color: #c4c6cb; }
 .wb-dark .wb-body > ul, .wb-dark .wb-body > ol { border-left-color: #3a3c40; }
@@ -1574,9 +1575,41 @@ function orderFor({ uid, parent, order }) {
 // What does again what undoing `op` is about to take back: { make, uid, parent, order } for a block
 // it deletes, { uid, str } for text, { uid, parent, order } for a move.
 function reverseOf(op) {
-  if (op.del) return { make: wholeBlock(op.uid), uid: op.uid, ...parentInfo(op.uid) };
+  if (op.del) return { make: wholeBlock(op.uid), uid: op.uid, ...parentInfo(op.uid), refs: referrersOf(op.uid) };
   if (op.str != null) return { uid: op.uid, str: undoTarget(op) };
   return { uid: op.uid, ...parentInfo(op.uid) };
+}
+
+// The blocks that refer to this block or to one under it: { uid, str, to }. When a block is
+// deleted, Roam writes its text over each ((reference)) to it. `str` is the text with the
+// references, and `to` what Roam is about to make of it.
+function referrersOf(uid) {
+  const under = (b) => [b, ...b.kids.flatMap(under)];
+  const out = new Map();
+  try {
+    const gone = under(wholeBlock(uid));
+    for (const g of gone) for (const [r] of api().q(`[:find ?u :in $ ?t :where [?p :block/uid ?t] [?b :block/refs ?p] [?b :block/uid ?u]]`, g.uid) || []) {
+      if (out.has(r) || gone.some((x) => x.uid === r)) continue;
+      const str = (api().pull("[:block/string]", [":block/uid", r]) || {})[":block/string"];
+      if (str != null) out.set(r, { uid: r, str, to: gone.reduce((text, x) => text.split(`((${x.uid}))`).join(x.string), str) });
+    }
+  } catch (e) {
+    console.warn("[blackboard] couldn't list what refers to a block", e);
+  }
+  return [...out.values()];
+}
+
+// Gives blocks their ((references)) back once the block they referred to is made again. Only a
+// block that still reads as Roam left it, or as it was, is written to.
+async function relink(list) {
+  for (const { uid, str, to } of list) {
+    try {
+      const now = (api().pull("[:block/string]", [":block/uid", uid]) || {})[":block/string"];
+      if ((now === to || now === str) && !cursorUnder(uid, [])) await api().data.block.update({ block: { uid, string: str } });
+    } catch (e) {
+      console.warn("[blackboard] couldn't put a reference back", e);
+    }
+  }
 }
 
 // A block and everything under it, as changeRoam's `create` takes it.
@@ -1814,6 +1847,8 @@ async function redoOps(job, r, board) {
     else if (op.str != null) await job.write(op.uid, op.str);
     else await job.move(op.uid, parentInfo(op.uid), op.parent, within(op.parent, orderFor(op)));
   }
+  // Not part of the step: undoing it deletes the block again, and Roam writes the text back itself.
+  await relink(r.ops.flatMap((op) => (op.make && op.refs) || []));
 }
 
 // ---- verbs that change Roam
@@ -1824,12 +1859,31 @@ const TYPED_WAIT = 170; // by then Roam has saved what was typed before the curs
 // For the open board, or if it has closed, for the page.
 const sayOn = (board, msg) => (B === board ? toast(msg, [], { ms: 9000 }) : notice(msg));
 
+const CHANGING_KEY = "wb-changing-";
+
+// Says so if a change to Roam on this board never finished on this device: Roam was closed or
+// reloaded partway. Another window may be in the middle of one now, and that one is over, or has
+// said it is late, within SAVE_WAIT.
+function warnCutShort(board) {
+  const key = CHANGING_KEY + board.pageUid, mark = localStorage.getItem(key);
+  if (!mark) return;
+  setTimeout(() => {
+    if (localStorage.getItem(key) !== mark) return;
+    localStorage.removeItem(key);
+    sayOn(board, `Roam closed in the middle of a change to this board, so it may be half done. Check the page “${board.pageTitle}”.`);
+  }, SAVE_WAIT + 1000);
+}
+
 // Holds the board while Roam is being changed: ⌘Z, other verbs and other windows' layouts wait.
 // Each write goes through `ask`. Roam may never answer one, so after 5 seconds the board is let go
 // and `over` says so. If the answer still comes, the rest waits until the board is free and holds it again.
 function holdBoard(board, over) {
   const hold = { late: false };
   let timer = 0, out = false;
+  // Kept on the device until the change is over, so a board opened after Roam was closed in the
+  // middle of one can say so.
+  const key = CHANGING_KEY + board.pageUid, mark = Date.now() + "-" + genUid();
+  localStorage.setItem(key, mark);
   const start = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -1851,6 +1905,7 @@ function holdBoard(board, over) {
   };
   hold.free = () => {
     clearTimeout(timer);
+    if (localStorage.getItem(key) === mark) localStorage.removeItem(key);
     if (board.undoBusy === hold) board.undoBusy = false;
   };
   board.undoBusy = hold;
@@ -2527,6 +2582,8 @@ async function openBoard(pageUid, pageTitle) {
   applyTextSize();
   applyFont();
   refreshAllContent();
+  boardPagesAt = -Infinity;
+  boardPages(true);
   renderAll();
   const saved = localStorage.getItem("wb-view-" + pageUid);
   if (saved) {
@@ -2537,6 +2594,7 @@ async function openBoard(pageUid, pageTitle) {
   } else fit(false);
   document.body.classList.add("wb-open");
   watchLayout();
+  warnCutShort(B);
   if (resume) scheduleSave();
   B.history.list(layoutUid); // opens the database now, and finds out whether history works, before a save needs it
   if (store.corrupt) return warnUnreadable();
@@ -3088,6 +3146,7 @@ function renderCard(c) {
     });
   }
   el.classList.toggle("wb-pagecard", !!ct.isPage);
+  el.classList.toggle("wb-hasboard", !!ct.isPage && c.uid !== B.pageUid && boardPages().has(c.uid));
   el.classList.toggle("wb-imgcard", /^!\[[^\]]*\]\([^)\s]+\)$/.test((ct.title || "").trim()) && !(ct.kids || []).length);
   el.classList.toggle("wb-missing", !!ct.missing);
   el.classList.toggle("wb-sel", B.sel.has(c.id));
@@ -3657,13 +3716,15 @@ function animateTo(target, ms = 260) {
   return new Promise((resolve) => {
     const from = { ...B.view }, t0 = performance.now();
     const board = B, tok = (B.animTok = (B.animTok || 0) + 1); // a newer animation takes over
+    B.animOn = tok;
+    const over = () => { if (board.animOn === tok) board.animOn = 0; resolve(); };
     const step = (now) => {
-      if (B !== board || B.animTok !== tok) return resolve();
+      if (B !== board || B.animTok !== tok) return over();
       const t = clamp((now - t0) / ms, 0, 1), k = 1 - Math.pow(1 - t, 3);
       B.view = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k, s: from.s + (target.s - from.s) * k };
       applyView();
       if (t < 1) requestAnimationFrame(step);
-      else resolve();
+      else over();
     };
     requestAnimationFrame(step);
   });
@@ -4226,7 +4287,8 @@ function renderSelTools() {
     else box.append(
       btn("Open", "Open in Roam's sidebar (O)", () => showCard(one.id, { open: true })),
       btn("Split", "Turn this card's top-level children into cards", () => splitCard(one.id)),
-      ...refsButton(one)
+      ...refsButton(one),
+      ...boardButton(one)
     );
     const more = h("button", "wb-btn wb-icon", { html: ICON_MORE, title: "More", onclick: () => toggleToolMenu(more, "", (menu) => {
       const item = (label, key, fn) => {
@@ -4245,8 +4307,53 @@ function renderSelTools() {
     return;
   }
   if (cards.length && !secs.length) box.append(btn("Section", "Wrap in a section (S)", wrapSection));
+  if (cards.length > 1 && !secs.length) box.append(arrangeButton(cards));
   if (secs.length === 1 && !cards.length) box.append(btn("Rename", "Rename section", () => renameSection(secs[0])));
   box.append(btn("Remove", "Remove from board (blocks are kept)", removeSelection));
+}
+
+// Lines the selected cards up, spaces them evenly between the two at the ends, or lets their
+// heights follow their text again. One undo step; a section grows to keep its cards.
+function arrange(ids, how) {
+  const cards = ids.map(cardById).filter(Boolean), rs = cards.map(cardRect);
+  if (cards.length < 2) return;
+  const x0 = Math.min(...rs.map((r) => r.x)), x1 = Math.max(...rs.map((r) => r.x + r.w));
+  const y0 = Math.min(...rs.map((r) => r.y)), y1 = Math.max(...rs.map((r) => r.y + r.h));
+  mutate(() => {
+    if (how === "auto") for (const c of cards) delete c.h;
+    else if (how === "across" || how === "down") {
+      const [at, size] = how === "across" ? ["x", "w"] : ["y", "h"];
+      const order = cards.map((c, i) => [c, rs[i]]).sort((a, b) => a[1][at] - b[1][at]);
+      const gap = ((how === "across" ? x1 - x0 : y1 - y0) - order.reduce((sum, [, r]) => sum + r[size], 0)) / (order.length - 1);
+      let next = how === "across" ? x0 : y0;
+      for (const [c, r] of order) {
+        c[at] = Math.round(next);
+        next += r[size] + gap;
+      }
+    } else cards.forEach((c, i) => {
+      const r = rs[i];
+      if (how === "left") c.x = x0;
+      else if (how === "center") c.x = Math.round((x0 + x1 - r.w) / 2);
+      else if (how === "right") c.x = x1 - r.w;
+      else if (how === "top") c.y = y0;
+      else if (how === "middle") c.y = Math.round((y0 + y1 - r.h) / 2);
+      else if (how === "bottom") c.y = y1 - r.h;
+    });
+    growSectionsFor(cards.map((c) => c.id));
+  });
+}
+
+function arrangeButton(ids) {
+  const b = h("button", "wb-btn", { text: "Arrange", title: "Line up or space out the selected cards", onclick: () => toggleToolMenu(b, "", (menu) => {
+    const item = (label, how) => menu.append(h("button", "wb-menu-item wb-plain", { text: label, onclick: () => { dropToolMenu(); arrange(ids, how); } }));
+    const rule = () => menu.append(h("div", "wb-menu-div"));
+    item("Align left", "left"); item("Align centers", "center"); item("Align right", "right");
+    rule();
+    item("Align top", "top"); item("Align middles", "middle"); item("Align bottom", "bottom");
+    if (ids.length > 2) { rule(); item("Space evenly across", "across"); item("Space evenly down", "down"); }
+    if (ids.some((id) => (cardById(id) || {}).h)) { rule(); item("Auto height", "auto"); }
+  }) });
+  return b;
 }
 
 // Shows the color of what is selected (the first of several), and opens the choices.
@@ -5056,6 +5163,14 @@ function updateScrollFade(cardEl) {
   cardEl.classList.toggle("wb-sc-top", inner.scrollTop > 1);
   cardEl.classList.toggle("wb-sc-end", inner.scrollTop > 1 && inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 2);
 }
+const WHEEL_STEP = Math.log(1.25);
+
+// Stops a wheel notch's ease where it is, so the pinch or pan that follows isn't drawn over by it.
+function endWheelEase() {
+  B.animTok = (B.animTok || 0) + 1;
+  B.wheelZoom = null;
+}
+
 function onWheel(e) {
   if (!B || B.palette) return;
   e.preventDefault();
@@ -5064,14 +5179,21 @@ function onWheel(e) {
     // A pinch sends many small steps and follows the fingers. A mouse wheel sends one big step per
     // notch, which would jump to nearly 3x at once: it gets the buttons' step instead, eased.
     // Notches that arrive during the ease add up, counted from where the last one was heading.
+    const now = performance.now(), easing = !!B.wheelZoom && now < B.wheelZoom.until;
     if (e.deltaMode !== 1 && Math.abs(e.deltaY) >= 50) {
-      const now = performance.now(), from = B.wheelZoom && now < B.wheelZoom.until ? B.wheelZoom.s : B.view.s;
+      if (B.animOn && !easing) return; // a slide or a jump to a card is on its way: it finishes first
+      const from = easing ? B.wheelZoom.s : B.view.s;
       const to = clamp(from * (e.deltaY < 0 ? 1.25 : 0.8), MIN_ZOOM, 2.5);
       B.wheelZoom = { s: to, until: now + 260 };
       animateZoomAt(e.clientX, e.clientY, to / B.view.s);
-    } else zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0105)));
+    } else {
+      if (easing) endWheelEase();
+      // Never more at once than a notch gives, so a step just under a notch isn't the bigger one.
+      zoomAt(e.clientX, e.clientY, Math.exp(clamp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0105), -WHEEL_STEP, WHEEL_STEP)));
+    }
     return;
   }
+  if (B.wheelZoom && performance.now() < B.wheelZoom.until) endWheelEase();
   const k = e.deltaMode === 1 ? 16 : 1;
   const now = performance.now(), L = B.wheelLock;
   let cardEl = null;
@@ -6579,7 +6701,12 @@ function placeBlocks(uids, at, { again = false } = {}) {
 function placeCards(uids, p, into) {
   const before = snap();
   const cards = uids.map((uid) => ({ id: "c_" + genUid(), uid, w: CARD_W }));
-  const spot = into ? spotInSection(into, cards, p) : spotFor(cards, p);
+  let spot = into ? spotInSection(into, cards, p) : spotFor(cards, p);
+  if (!into) {
+    // A free spot can lie across a section's border. With its middle in a section, it goes inside.
+    into = sectionAt({ x: spot.x, y: spot.y, w: CARD_W, h: cardRect(cards[0]).h }) || undefined;
+    if (into) spot = spotInSection(into, cards, p);
+  }
   for (const c of cards) B.layout.cards.push(Object.assign(c, spot));
   uids.forEach(refreshContent);
   const ids = cards.map((c) => c.id);
@@ -7286,12 +7413,51 @@ function boardHolds(layout) {
   return cards ? count(cards, "card") : notes ? count(notes, "note") : "Empty";
 }
 
+const BOARDS_Q = `[:find ?u ?pu ?t :in $ [?m ...] :where [?b :block/string ?m] [?p :block/children ?b] [?p :node/title ?t] [?p :block/uid ?pu] [?b :block/uid ?u]]`;
+
+// The pages that have a board, uid to title, as last asked. `fresh` asks Roam again if that was a
+// few seconds ago; drawing a card never asks.
+let boardPagesAt = -Infinity, boardPagesNow = new Map();
+function boardPages(fresh) {
+  const now = performance.now();
+  if (fresh && now - boardPagesAt > 4000) {
+    boardPagesAt = now;
+    try {
+      boardPagesNow = new Map((api().q(BOARDS_Q, MARKERS) || []).map(([, pageUid, title]) => [pageUid, title]));
+    } catch (e) {
+      console.warn("[blackboard] couldn't list the boards", e);
+    }
+  }
+  return boardPagesNow;
+}
+
+// The boards a card leads to, other than this one: its own for a page card, or those of the
+// pages its block mentions.
+function boardsOf(c, fresh) {
+  const ct = !c.note && B.content.get(c.uid);
+  if (!ct || ct.missing) return [];
+  const pages = boardPages(fresh), uids = ct.isPage ? [c.uid] : [...(ct.refs || [])].filter(([, title]) => title != null).map(([uid]) => uid);
+  return uids.filter((u) => u !== B.pageUid && pages.has(u)).slice(0, 4).map((u) => ({ pageUid: u, ...boardName(pages.get(u)) }));
+}
+
+// "Board" on a selected card that leads to one, or "Boards" with a list for several.
+function boardButton(c) {
+  const list = boardsOf(c, true);
+  if (!list.length) return [];
+  if (list.length === 1) return [h("button", "wb-btn", { text: "Board", title: `Open the board “${list[0].short}” (B, then Enter comes back)`, onclick: () => openBoardFor(list[0].pageUid) })];
+  const b = h("button", "wb-btn", { text: "Boards", title: "Open a board this card mentions", onclick: () => toggleToolMenu(b, "", (menu) => {
+    for (const x of list) {
+      const it = h("button", "wb-menu-item wb-plain", { onclick: () => { dropToolMenu(); openBoardFor(x.pageUid); } });
+      it.append(h("span", "", { text: x.short }), h("span", "wb-menu-key", { text: x.path }));
+      menu.append(it);
+    }
+  }) });
+  return [b];
+}
+
 // The open board first, then those opened here, latest first, then by when they last changed.
 function allBoards() {
-  const found = api().q(
-    `[:find ?u ?pu ?t :in $ [?m ...] :where [?b :block/string ?m] [?p :block/children ?b] [?p :node/title ?t] [?p :block/uid ?pu] [?b :block/uid ?u]]`,
-    MARKERS
-  ) || [];
+  const found = api().q(BOARDS_Q, MARKERS) || [];
   const recent = recentBoards(), pages = new Map(found.map(([, pageUid, title]) => [pageUid, title])), out = [];
   for (const [pageUid, title] of pages) {
     const open = !!B && B.pageUid === pageUid;

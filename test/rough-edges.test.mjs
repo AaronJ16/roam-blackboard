@@ -244,3 +244,43 @@ test("if Roam never opens the card's text, it says that the typing was lost", as
   assert.ok(t.toasts().some((x) => x.includes("“ab”")), t.toasts().join());
   assert.ok(!t.press1("Shift").prevented);
 });
+
+test("Arrange lines the selected cards up, spaces them evenly and frees their heights, each as one undo step", async () => {
+  const cards = [card("c1", "harbor-01", 100, 300), card("c2", "market-01", 640, 340, { h: 160 }), card("c3", "lamp-0001", 1500, 420)];
+  const t = await open({ cards, sections: [{ id: "s1", title: "One", color: "blue", x: 60, y: 260, w: 2000, h: 400 }] });
+  const { fn } = t.ext, at = () => t.ext.B.layout.cards.map((c) => [c.x, c.y]);
+  const menu = async (label) => {
+    t.ext.B.els.seltools.querySelectorAll("button").find((x) => x.textContent === "Arrange").click();
+    await t.clock.advance(50);
+    const item = t.page.html.querySelectorAll(".wb-menu-item").find((x) => x.textContent === label);
+    assert.ok(item, label);
+    item.click();
+    await t.clock.advance(50);
+  };
+  fn.select(["c1"]);
+  assert.ok(!t.ext.B.els.seltools.querySelectorAll("button").some((x) => x.textContent === "Arrange"), "one card has nothing to line up with");
+  fn.select(["c1", "c2", "c3"]);
+  await menu("Align top");
+  assert.deepEqual(at(), [[100, 300], [640, 300], [1500, 300]]);
+  await menu("Space evenly across");
+  assert.deepEqual(at(), [[100, 300], [800, 300], [1500, 300]]);
+  await menu("Align bottom");
+  assert.deepEqual(at().map(([, y]) => y), [360, 300, 360]);
+  await menu("Align left");
+  assert.deepEqual(at().map(([x]) => x), [100, 100, 100]);
+  await menu("Auto height");
+  assert.ok(t.ext.B.layout.cards.every((c) => !c.h));
+  for (let i = 0; i < 5; i++) { t.page.key("z", { metaKey: true }); await t.clock.advance(300); }
+  assert.deepEqual(at(), [[100, 300], [640, 340], [1500, 420]]);
+  assert.deepEqual(t.ext.B.layout.cards.map((c) => c.h), [100, 160, 100]);
+});
+
+test("a card lined up across its section's edge stretches the section, as a drag there would", async () => {
+  const cards = [card("c1", "harbor-01", 100, 300), card("c2", "market-01", 300, 600)];
+  const t = await open({ cards, sections: [{ id: "s1", title: "One", color: "blue", x: 60, y: 260, w: 440, h: 180 }] });
+  t.ext.fn.select(["c1", "c2"]);
+  t.ext.fn.arrange(["c1", "c2"], "right");
+  const s = t.ext.B.layout.sections[0], c1 = t.ext.B.layout.cards[0];
+  assert.equal(c1.x, 300);
+  assert.ok(s.x + s.w >= c1.x + c1.w + 40, JSON.stringify(s));
+});

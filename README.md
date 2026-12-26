@@ -28,6 +28,7 @@ On Windows and Linux, read ⌘ as Ctrl, ⌥ as Alt and ⇧ as Shift. The board's
 |---|---|
 | **Write** | Double-click empty canvas. What you type is a real block on the page. |
 | **Arrange** | Drag cards. Edges and centers snap to their neighbors; hold ⌥ to place freely. |
+| **Line up** | Select several cards and choose **Arrange** to align them, space them evenly, or let their heights follow their text. |
 | **Group** | Select cards and press **S** for a section with a name and a color. |
 | **Connect** | Drag from the dot on a card's edge to another card. Drop on empty canvas for a new, connected card. |
 | **Split** | Turn a card's child blocks into cards of their own. |
@@ -35,6 +36,7 @@ On Windows and Linux, read ⌘ as Ctrl, ⌥ as Alt and ⇧ as Shift. The board's
 | **Pull out** | Drag one line out of a card to make it a card, joined to the one it came from. |
 | **Bring in** | **⌘K** finds any block or page in the graph. **R** lists linked references to place. You can also drag blocks in from Roam's sidebar, and drop images, PDFs and other files. |
 | **Read deeper** | **O** opens a card in Roam's right sidebar, in Roam's own editor. |
+| **Go deeper** | A card whose page has a board of its own, or that mentions such a page, has a **Board** button. **B** then Enter comes back. |
 | **Present** | **P** walks the board like slides, in reading order. |
 | **Compile** | Writes the board to a new page as an outline, a document, or live references. |
 
@@ -101,6 +103,7 @@ Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 | Pinch, ⌘+scroll, ⌘= and ⌘- | Zoom |
 | ⇧1 / ⇧0 | Fit the board / 100% |
 | Drag empty canvas, ⇧-click | Select several |
+| ⌘A | Select every card |
 | ⌘F | Find on the board |
 | ⌘K | Add a block or page |
 | Enter / Escape | Edit the card / leave it |
@@ -134,6 +137,8 @@ Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 - Undo never removes text you wrote later. If a block has changed since, the board says so and leaves it alone.
 - ⌘Z pressed in Roam can also take back the board's last change. The board offers to put it back.
 - If Roam doesn't answer within 5 seconds, a message names the page to check, and the board can be used again.
+- If Roam is closed while the board is changing blocks, the board says so the next time it opens.
+- Roam writes a deleted block's text over every reference to it, and undoing a paste deletes the pasted block. Redo gives those references back.
 - A page's Roam comments stay off the board.
 
 [Changelog](https://github.com/AaronJ16/roam-blackboard/blob/main/CHANGELOG.md) · [Contributing](https://github.com/AaronJ16/roam-blackboard/blob/main/CONTRIBUTING.md) · [MIT license](https://github.com/AaronJ16/roam-blackboard/blob/main/LICENSE)
