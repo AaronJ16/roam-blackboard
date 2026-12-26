@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Zoomed out, only section labels keep their size. Each stays on its section and, below 42%, is cut at its section's width. Labels no longer move to free space, and titles are no longer drawn over cards; hovering a card too small to read still shows its title
+- Section labels hold their size during a zoom, not only after it
+- Zooming and panning are smoother on boards with many lines
+- A mouse wheel notch zooms in one eased step
+
 ## 1.2.2
 
 - Text in an open card runs to the card's edge, and no longer wraps early

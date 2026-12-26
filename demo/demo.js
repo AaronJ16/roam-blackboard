@@ -22,7 +22,7 @@ export async function load() {
   local();
   if (window.__demoExt) window.__demoExt.onunload();
   const src = await (await fetch("http://127.0.0.1:8765/extension.js", { cache: "no-store" })).text();
-  const hooks = "window.__wbx = { renderAll, applyView, boundsOf, viewOf, viewWithLabels, setTheme, setDock, select, clearSel, scheduleSave, cardRect, findLayoutBlock, setFont };\n";
+  const hooks = "window.__wbx = { renderAll, applyView, boundsOf, viewOf, setTheme, setDock, select, clearSel, scheduleSave, cardRect, findLayoutBlock, setFont };\n";
   const at = src.lastIndexOf("export default");
   const mod = await import(URL.createObjectURL(new Blob([src.slice(0, at) + hooks + src.slice(at)], { type: "text/javascript" })));
   window.__demoExt = mod.default;

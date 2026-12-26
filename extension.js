@@ -23,7 +23,7 @@ const isComments = (string) => (string || "").trim() === "[[roam/comments]]";
 const isAside = (string) => isMarker(string) || isComments(string);
 const PROP_KEY = "workbench-layout";
 const ARROW = 13; // arrowhead size in screen px
-const FAR = 0.42; // zoomed out below this: labels find free space, titles stay readable, links rest
+const FAR = 0.42; // zoomed out below this: section labels are cut at their section's width, links rest
 const CMD_OPEN = "Blackboard: Open board for this page";
 const CMD_GO = "Blackboard: Go to board…";
 const CARD_W = 360;
@@ -91,7 +91,8 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-eend:hover { background: #4f7cff; }
 .wb-reconnecting .wb-eend, .wb-reconnecting .wb-seltools { display: none !important; }
 .wb-reconnecting .wb-edge.wb-sel { opacity: 0.25; }
-#${ROOT_ID} svg.wb-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible !important; pointer-events: none; }
+/* The lines get a layer of their own: drawn into the cards' layer, they made zooming and panning at 100% about twice as slow (measured). */
+#${ROOT_ID} svg.wb-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible !important; pointer-events: none; will-change: transform; }
 .wb-edge { fill: none; stroke: #8f959d; stroke-width: 2.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .wb-edge.wb-sel { stroke: #4f7cff; stroke-width: 3.25; }
 .wb-edge.wb-temp { stroke: #4f7cff; stroke-dasharray: 6 5; }
@@ -189,18 +190,11 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 #${ROOT_ID} .wb-body .wb-c { margin-left: 0; }
 #${ROOT_ID} code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1f1ef; padding: 1px 4px; border-radius: 4px; }
 .wb-missing .wb-title { color: #b4433b; }
-/* Zoomed out, cards keep their real text in miniature. On those big enough, the title
-   also stays readable: it lies over the miniature, so the card keeps its size. The bottom edge is a
-   border because a cut-off line would show through padding. */
-.wb-farlabel { display: none; position: absolute; left: 0; right: 0; top: 0; background: inherit; border-radius: inherit;
-  padding: calc(5px * var(--inv)) calc(6px * var(--inv)) 0; border-bottom: calc(4px * var(--inv)) solid transparent;
-  font-weight: 700; font-size: calc(12px * var(--inv)); line-height: 1.17; color: #23272d; overflow: hidden; pointer-events: none; word-wrap: break-word;
-  -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); }
-.wb-far .wb-card.wb-bigtitle:not(.wb-editing) > .wb-farlabel { display: -webkit-box; }
+/* Zoomed out, cards keep their real text in miniature, and nothing is drawn over them. */
 /* The title of a card too small to read, on hover. */
 .wb-peek { position: absolute; left: 0; top: 0; z-index: 9; max-width: min(320px, calc(100% - 12px)); padding: 5px 9px; border-radius: 7px; pointer-events: none;
   background: #23272d; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
-.wb-vfar .wb-card { box-shadow: none; }
+.wb-far .wb-card { box-shadow: none; }
 .wb-far .wb-handle, .wb-far .wb-card .wb-rs { display: none; }
 
 .wb-roam { display: none; }
@@ -252,21 +246,15 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 /* Frame: a 1px line at every zoom, small corners. */
 .wb-section { position: absolute; border-radius: 8px; border: solid; border-width: max(1px, calc(1px * var(--inv))); }
 .wb-section.wb-sel { box-shadow: 0 0 0 2px #4f7cff; }
-/* Compact tag above the frame's top-left corner. Everything is in em so the pill keeps its
-   shape at any zoom (line-height must be set: Roam's fixed 26px would let big text spill out). */
-.wb-sec-label { position: absolute; left: -1px; bottom: 100%; margin-bottom: 0.45em;
-  padding: 0.22em 0.55em 0.26em; border-radius: 0.32em; line-height: 1.3; letter-spacing: -0.005em;
-  font-weight: 650; color: #fff; white-space: nowrap; cursor: grab;
-  font-size: calc(14px * max(1, var(--inv))); max-width: max(calc(100% + 2px), min(calc(260px * max(1, var(--inv))), var(--lmax, 99999px))); overflow: hidden; text-overflow: ellipsis; outline: none; }
-/* Zoomed out, labelSpots finds each label a place, in screen px from its section's corner, and one that
-   had to move away gets a line back. They lie above the cards. */
-.wb-far .wb-sec-label { z-index: 3; left: 0; top: 0; bottom: auto; margin: 0; max-width: calc(var(--lw, 260) * 1px * var(--inv));
-  translate: calc((var(--lx, 0) - 1) * 1px * var(--inv)) calc((var(--ly, -31) - 1) * 1px * var(--inv)); }
-.wb-sec-line { display: none; position: absolute; z-index: 2; pointer-events: none; left: calc((var(--ox) - 1) * 1px * var(--inv));
-  width: calc(1.5px * var(--inv)); height: calc((var(--oh) + 1) * 1px * var(--inv)); }
-.wb-far .wb-away > .wb-sec-line { display: block; }
-.wb-away > .wb-sec-line { top: 100%; }
-.wb-away.wb-up > .wb-sec-line { top: auto; bottom: 100%; }
+/* Compact tag above the frame's top-left corner, one size on screen at every zoom up to 100%.
+   Everything is in em so the pill keeps its shape (line-height must be set: Roam's fixed 26px
+   would let big text spill out). */
+.wb-sec-label { position: absolute; left: -1px; bottom: 100%; margin-bottom: 0.4em;
+  padding: 0.2em 0.55em 0.24em; border-radius: 0.32em; line-height: 1.3; letter-spacing: -0.005em;
+  font-weight: 600; color: #fff; white-space: nowrap; cursor: grab;
+  font-size: calc(13px * max(1, var(--linv, var(--inv)))); max-width: max(calc(100% + 2px), min(calc(260px * max(1, var(--linv, var(--inv)))), var(--lmax, 99999px))); overflow: hidden; text-overflow: ellipsis; outline: none; }
+/* Zoomed out, a label stays where it is and is cut at its section's width, so neighbours never cover each other. */
+.wb-far .wb-sec-label { max-width: calc(100% + 2px); }
 /* While renaming, show the whole title. */
 .wb-sec-label[contenteditable="true"] { max-width: none; text-overflow: clip; }
 .wb-sec-label[contenteditable="true"] { cursor: text; user-select: text; box-shadow: 0 0 0 2px #4f7cff; }
@@ -526,7 +514,7 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 .wb-dark .wb-eend:hover { background: #6f93ff; }
 .wb-dark .wb-card { border-color: rgba(255,255,255,0.07); box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 8px 20px -10px rgba(0,0,0,0.5); }
 .wb-dark .wb-card:hover { box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px -10px rgba(0,0,0,0.6); }
-.wb-dark .wb-vfar .wb-card, .wb-dark.wb-vfar .wb-card { box-shadow: none; }
+.wb-dark .wb-far .wb-card, .wb-dark.wb-far .wb-card { box-shadow: none; }
 .wb-dark .wb-title:empty::before { color: #6e7178; }
 .wb-dark .wb-body { color: #c4c6cb; }
 .wb-dark .wb-body > ul, .wb-dark .wb-body > ol { border-left-color: #3a3c40; }
@@ -537,7 +525,6 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 .wb-dark mark { background: rgba(250,204,21,0.30) !important; }
 #${ROOT_ID}.wb-dark mark.wb-c { background: color-mix(in srgb, var(--wbcd, #c9a227) 48%, transparent) !important; color: inherit !important; }
 .wb-dark .wb-missing .wb-title { color: #f08a80; }
-.wb-dark .wb-farlabel { color: #ececee; }
 .wb-dark .wb-peek { background: #f2f2f3; color: #1f2328; }
 .wb-dark .wb-handle { background: #1b1b1c; }
 .wb-dark .wb-handle.wb-hot { background: #6f93ff; }
@@ -2909,7 +2896,7 @@ function buildDom() {
         changed = true;
       }
     }
-    if (changed) { scheduleEdges(); scheduleFar(); refreshOutline(); }
+    if (changed) { scheduleEdges(); refreshOutline(); }
   });
 
   viewport.addEventListener("pointerdown", onPointerDown);
@@ -3083,7 +3070,7 @@ function renderCard(c) {
   if (!el) {
     el = h("div", "wb-card");
     el.dataset.id = c.id;
-    el.innerHTML = `<div class="wb-card-inner"><div class="wb-title"></div><div class="wb-body"></div><div class="wb-roam"></div></div><div class="wb-farlabel"></div><div class="wb-handle wb-h-n" data-side="n"></div><div class="wb-handle wb-h-e" data-side="e"></div><div class="wb-handle wb-h-s" data-side="s"></div><div class="wb-handle wb-h-w" data-side="w"></div><div class="wb-rs wb-rs-e" data-rs="e"></div><div class="wb-rs wb-rs-se" data-rs="se"></div>`;
+    el.innerHTML = `<div class="wb-card-inner"><div class="wb-title"></div><div class="wb-body"></div><div class="wb-roam"></div></div><div class="wb-handle wb-h-n" data-side="n"></div><div class="wb-handle wb-h-e" data-side="e"></div><div class="wb-handle wb-h-s" data-side="s"></div><div class="wb-handle wb-h-w" data-side="w"></div><div class="wb-rs wb-rs-e" data-rs="e"></div><div class="wb-rs wb-rs-se" data-rs="se"></div>`;
     B.els.cardLayer.append(el);
     B.cardEls.set(c.id, el);
     B.ro.observe(el);
@@ -3093,7 +3080,7 @@ function renderCard(c) {
   if (el._ct !== ct && B.editing !== c.id) {
     el.querySelector(".wb-title").innerHTML = ct.titleHtml;
     el.querySelector(".wb-body").innerHTML = ct.bodyHtml;
-    el.querySelector(".wb-farlabel").textContent = farTitle(c, ct);
+    el._far = farTitle(c, ct);
     el._ct = ct;
     requestAnimationFrame(() => {
       const inner = el.firstElementChild;
@@ -3113,7 +3100,6 @@ function renderCard(c) {
   el.style.height = c.h ? c.h + "px" : "";
   el.style.minHeight = c.h ? c.h + "px" : "";
   el.style.background = c.note && !c.color ? "" : cardPalette()[c.color || "none"] || cardPalette().none;
-  scheduleFar();
 }
 
 function renderSection(s) {
@@ -3121,7 +3107,7 @@ function renderSection(s) {
   if (!el) {
     el = h("div", "wb-section");
     el.dataset.id = s.id;
-    el.innerHTML = `<div class="wb-sec-line"></div><div class="wb-sec-label"></div>` + ["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((k) => `<div class="wb-rs wb-rs-${k}" data-rs="${k}"></div>`).join("") + ["n", "e", "s", "w"].map((k) => `<div class="wb-handle wb-h-${k}" data-side="${k}"></div>`).join("");
+    el.innerHTML = `<div class="wb-sec-label"></div>` + ["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((k) => `<div class="wb-rs wb-rs-${k}" data-rs="${k}"></div>`).join("") + ["n", "e", "s", "w"].map((k) => `<div class="wb-handle wb-h-${k}" data-side="${k}"></div>`).join("");
     B.els.secLayer.append(el);
     B.secEls.set(s.id, el);
   }
@@ -3137,7 +3123,7 @@ function renderSection(s) {
     if (t.id !== s.id && t.x > s.x && Math.abs(t.y - s.y) < 300) lmax = Math.min(lmax, t.x - s.x - 24);
   }
   el.style.setProperty("--lmax", (isFinite(lmax) ? Math.max(lmax, 0) : 99999) + "px");
-  label.style.background = el.querySelector(".wb-sec-line").style.background = col.label;
+  label.style.background = col.label;
   el.style.left = s.x + "px";
   el.style.top = s.y + "px";
   el.style.width = s.w + "px";
@@ -3146,7 +3132,6 @@ function renderSection(s) {
   el.style.borderColor = col.stroke;
   el.classList.toggle("wb-sel", B.sel.has(s.id));
   el.classList.toggle("wb-dim", isDim(s.id));
-  scheduleFar();
 }
 
 function jagPath(a, b) {
@@ -3569,9 +3554,12 @@ function applyView() {
   const { x, y, s } = B.view;
   hidePeek();
   B.els.world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-  // Restyling ~all elements on every frame is the expensive part of zooming, so
-  // label scaling (--inv) settles after the gesture; level changes apply at once.
+  // Section headers hold one size on screen while the board moves: --linv, which only they read,
+  // is set on every frame. Everything else that keeps its size (--inv on the root: frames, handles,
+  // guides) settles after the gesture, because restyling and repainting all of it on every frame is
+  // the expensive part of zooming; level changes apply at once.
   const root = B.els.root;
+  B.els.secLayer.style.setProperty("--linv", (1 / s).toFixed(4));
   const far = s < FAR, vfar = s < 0.11;
   const levelChanged = far !== root.classList.contains("wb-far") || vfar !== root.classList.contains("wb-vfar");
   const setInv = () => {
@@ -3585,12 +3573,12 @@ function applyView() {
     B.els.edgesSvg.querySelectorAll("marker").forEach((m) => { m.setAttribute("markerWidth", mk); m.setAttribute("markerHeight", mk); });
     root.classList.toggle("wb-far", B.view.s < FAR);
     root.classList.toggle("wb-vfar", B.view.s < 0.11);
-    scheduleFar();
   };
   clearTimeout(B.invTimer);
   if (levelChanged || !B.invSet) { setInv(); B.invSet = true; }
   else B.invTimer = setTimeout(setInv, 90);
-  B.els.zoomLabel.textContent = Math.round(s * 100) + "%";
+  const pct = Math.round(s * 100) + "%";
+  if (B.els.zoomLabel.textContent !== pct) B.els.zoomLabel.textContent = pct;
   renderSelTools();
   clearTimeout(B.viewTimer);
   const key = "wb-view-" + B.pageUid, v = { ...B.view };
@@ -3598,157 +3586,24 @@ function applyView() {
 }
 
 // ---------------------------------------------------------------- zoomed out
-// Below FAR, section labels take free space instead of covering each other, and card titles stay
-// readable. Places depend on the zoom and the layout, never on where the board is panned to.
+// Below FAR only section headers keep their size: they stay on their section, cut at its width.
+// Cards are true miniatures; hovering one that is too small to read shows its title.
 
-const LABEL_H = 25, LABEL_MAX = 260; // a section label on screen, in px
-const TITLE_PX = 12; // a card title's size on screen
+const TITLE_PX = 12; // card titles smaller than this on screen can't be read
 const arrowSize = (s) => clamp(ARROW * Math.sqrt(s / FAR), 5, ARROW);
 
-// A place for each section's label, by id: { x, y, w } in screen px from the section's top left
-// corner, and `line` ({ x, h, up }, or null) back to the section from a label that had to move away.
-//   secs    [{ id, x, y, w, h, lw }]: board units, and `lw` the width on screen its title needs
-//   cards   rects to keep clear of if that costs little
-function labelSpots(secs, s, cards) {
-  const px = (r) => ({ x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s });
-  const meet = (a, b, gap) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
-  const items = secs.map((c) => ({ c, r: px(c), w: Math.min(c.lw, Math.max(LABEL_MAX, c.w * s)) }));
-  const loose = cards.map(px), all = [...items.map((i) => i.r), ...loose];
-  const x0 = Math.min(...all.map((r) => r.x)), x1 = Math.max(...all.map((r) => r.x + r.w));
-  // A section this one is inside, or overlaps, can't be avoided.
-  for (const i of items) i.others = items.filter((o) => o !== i && !meet(i.r, o.r, 0)).map((o) => o.r);
-
-  // The cheapest place for one label, given those already placed.
-  const place = ({ r, w, others }, placed) => {
-    const sides = [[r.x, 0], [r.x + r.w - w, 3], [r.x + (r.w - w) / 2, 5]];
-    let best = null;
-    for (let row = 0; row < 16; row++) {
-      const away = 28 * row + 7 * row * row; // two short lines are better than one long one
-      if (best && away >= best.cost) break;
-      for (const up of [true, false]) for (const [x, extra] of sides) {
-        const box = { x, y: up ? r.y - 6 - LABEL_H - row * 28 : r.y + r.h + 6 + row * 28, w, h: LABEL_H };
-        let cost = away + extra + (up ? 0 : 10) + Math.max(0, x0 - x) + Math.max(0, x + w - x1);
-        const worse = () => best && cost >= best.cost;
-        if (worse()) continue;
-        for (const p of placed) if (meet(box, p.box, 3)) cost += 3000;
-        // Against another section it would pass for that section's label, unless a line says otherwise.
-        for (const o of others) if (meet(box, o, 3)) cost += 1000; else if (meet({ ...box, y: box.y - 11, h: LABEL_H + 22 }, o, 0)) cost += row ? 10 : 150;
-        if (worse()) continue;
-        let line = null;
-        if (row) {
-          const at = clamp(r.x + r.w / 2, x + 5, x + w - 5);
-          line = { x: clamp(at, r.x, r.x + r.w), y: up ? box.y + LABEL_H : r.y + r.h, w: 0, h: row * 28 + 6 };
-          for (const p of placed) if (meet(line, p.box, 0) || (p.line && meet(p.line, box, 0))) cost += 40;
-          for (const o of others) if (meet(line, o, 0)) cost += 40;
-          if (worse()) continue;
-        }
-        let covered = 0;
-        for (const c of loose) if (covered < 3 && meet(box, c, 0)) covered++;
-        cost += covered * 12;
-        if (!worse()) best = { cost, box, line, up };
-      }
-    }
-    return best;
-  };
-
-  // Whoever chooses first gets the best spot. Start from the left; after each try, those that did
-  // badly choose earlier in the next. The cheapest try wins.
-  for (const i of items) i.turn = -i.r.x / 1e6;
-  let won = null;
-  for (let tries = clamp(Math.ceil(600 / (items.length || 1)), 6, 40); tries && !(won && won.cost < 1); tries--) {
-    const placed = [];
-    let cost = 0;
-    for (const i of [...items].sort((a, b) => b.turn - a.turn)) {
-      const p = place(i, placed);
-      placed.push({ ...p, i });
-      cost += p.cost;
-      i.turn += p.cost;
-    }
-    if (!won || cost < won.cost) won = { cost, placed };
-  }
-  return new Map(won.placed.map(({ i, box, line, up }) => [i.c.id, {
-    x: box.x - i.r.x, y: box.y - i.r.y, w: box.w,
-    line: line && { x: line.x - i.r.x, h: line.h, up },
-  }]));
-}
-
-// How many lines of a readable title fit on a card, or 0 if it has no room or needs none.
-function titleLines(r, s, fs) {
-  if (s >= FAR || 22 * fs * s >= TITLE_PX || r.w * s < 64 || r.h * s < 18) return 0;
-  return clamp(Math.floor((r.h * s - 6) / 14), 1, 4);
-}
 // A card's title in plain text; for a note, its first line.
 function farTitle(c, ct) {
   if (c.note) return (c.text || "").trim() ? plain(noteLineParts(ct.title).rest) : "";
   return plain((ct.title || "").replace(/^\s*>\s+/, ""));
 }
 
-const labelWidths = new Map(); // title -> px on screen
-let labelPen = null;
-function labelWidth(title) {
-  if (labelWidths.has(title)) return labelWidths.get(title);
-  if (!labelPen) {
-    const c = document.createElement("canvas");
-    labelPen = (c.getContext && c.getContext("2d")) || { measureText: (t) => ({ width: t.length * 7.5 }) };
-    labelPen.font = '650 14px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  }
-  const w = Math.ceil(labelPen.measureText(title).width) + 17; // and the padding
-  if (labelWidths.size > 500) labelWidths.clear();
-  labelWidths.set(title, w);
-  return w;
-}
-const labelledSections = () => B.layout.sections.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, h: c.h, lw: labelWidth(c.title || "Untitled section") }));
-// Places at a zoom, kept until the zoom or the layout changes, so that panning costs nothing.
-function spotsAt(s) {
-  const secs = labelledSections(), cards = B.layout.cards.map(cardRect), key = JSON.stringify([s, secs, cards]);
-  if (!B.spots || B.spots.key !== key) B.spots = { key, at: labelSpots(secs, s, cards) };
-  return B.spots.at;
-}
-
-let farQueued = false;
-function scheduleFar() {
-  if (farQueued) return;
-  farQueued = true;
-  requestAnimationFrame(() => {
-    farQueued = false;
-    if (B) arrangeFar();
-  });
-}
-function arrangeFar() {
-  const board = B, { s } = B.view, far = s < FAR;
-  if (!far && !B.farOn) return;
-  clearTimeout(B.farTimer);
-  // Labels hold still while something is dragged.
-  if (B.drag && B.drag.moved && B.drag.mode !== "pan") {
-    B.farTimer = setTimeout(() => { if (B === board) scheduleFar(); }, 200);
-    return;
-  }
-  B.farOn = far;
-  for (const c of B.layout.cards) {
-    const el = B.cardEls.get(c.id);
-    if (!el) continue;
-    const lines = far && !el.classList.contains("wb-imgcard") && el.querySelector(".wb-farlabel").textContent ? titleLines(cardRect(c), s, B.fs) : 0;
-    el.classList.toggle("wb-bigtitle", lines > 0);
-    if (lines) el.style.setProperty("--lines", String(lines));
-  }
-  const spots = far && B.layout.sections.length ? spotsAt(s) : new Map();
-  for (const [id, el] of B.secEls) {
-    const p = spots.get(id), line = p && p.line;
-    el.classList.toggle("wb-away", !!line);
-    el.classList.toggle("wb-up", !!line && line.up);
-    if (!p) continue;
-    const put = (k, v) => el.style.setProperty(k, v.toFixed(2));
-    put("--lx", p.x); put("--ly", p.y); put("--lw", p.w);
-    if (line) { put("--ox", line.x); put("--oh", line.h); }
-  }
-}
-
+// Shows the title of the card at `target` if it is too small to read there.
 // Shows the title of the card at `target` if it can't be read there, or not all of it.
 function peekAt(target) {
   const el = B.view.s < FAR && !B.present && target.closest && target.closest(".wb-card");
-  const c = el && !el.classList.contains("wb-editing") && cardById(el.dataset.id), label = c && el.querySelector(".wb-farlabel");
-  const whole = c && el.classList.contains("wb-bigtitle") && label.scrollHeight <= label.clientHeight + 2; // not cut off
-  const text = c && !whole && 22 * B.fs * B.view.s < TITLE_PX && label.textContent;
+  const c = el && !el.classList.contains("wb-editing") && cardById(el.dataset.id);
+  const text = c && 22 * B.fs * B.view.s < TITLE_PX && el._far;
   if (!text) return hidePeek();
   if (B.peek && B.peek.id === c.id) return;
   hidePeek();
@@ -3850,30 +3705,10 @@ function viewOf(b, pad) {
   return { s, x: a.left + a.width / 2 - (b.x + b.w / 2) * s, y: a.height / 2 + 25 - (b.y + b.h / 2) * s };
 }
 
-// The same for the whole board, with its section labels in sight too when it is zoomed out.
-function viewWithLabels(b) {
-  let v = viewOf(b, 90);
-  if (!B.layout.sections.length) return v;
-  const a = sight();
-  for (let left = 6; v.s < FAR && left; left--) {
-    let x0 = b.x * v.s, y0 = b.y * v.s, x1 = (b.x + b.w) * v.s, y1 = (b.y + b.h) * v.s;
-    const spots = spotsAt(v.s);
-    for (const c of B.layout.sections) {
-      const p = spots.get(c.id), x = c.x * v.s + p.x, y = c.y * v.s + p.y;
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x + p.w); y0 = Math.min(y0, y); y1 = Math.max(y1, y + LABEL_H);
-    }
-    v = { s: v.s, x: a.left + a.width / 2 - (x0 + x1) / 2, y: a.top + a.height / 2 - (y0 + y1) / 2 };
-    const room = Math.min((a.width - 40) / (x1 - x0), (a.height - 40) / (y1 - y0));
-    if (room >= 1 || v.s === MIN_ZOOM) break;
-    if (left > 1) v.s = Math.max(MIN_ZOOM, v.s * room * 0.97);
-  }
-  return v;
-}
-
 function fit(animate) {
   const ids = [...B.layout.cards.map((c) => c.id), ...B.layout.sections.map((s) => s.id)];
   const b = boundsOf(ids), a = openSpace();
-  const target = b ? viewWithLabels(b) : { x: a.left + a.width / 2, y: a.height / 2, s: 1 };
+  const target = b ? viewOf(b, 90) : { x: a.left + a.width / 2, y: a.height / 2, s: 1 };
   if (animate) animateTo(target);
   else { B.view = target; applyView(); }
 }
@@ -5226,8 +5061,15 @@ function onWheel(e) {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
     B.wheelLock = null;
-    const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0105));
-    zoomAt(e.clientX, e.clientY, f);
+    // A pinch sends many small steps and follows the fingers. A mouse wheel sends one big step per
+    // notch, which would jump to nearly 3x at once: it gets the buttons' step instead, eased.
+    // Notches that arrive during the ease add up, counted from where the last one was heading.
+    if (e.deltaMode !== 1 && Math.abs(e.deltaY) >= 50) {
+      const now = performance.now(), from = B.wheelZoom && now < B.wheelZoom.until ? B.wheelZoom.s : B.view.s;
+      const to = clamp(from * (e.deltaY < 0 ? 1.25 : 0.8), MIN_ZOOM, 2.5);
+      B.wheelZoom = { s: to, until: now + 260 };
+      animateZoomAt(e.clientX, e.clientY, to / B.view.s);
+    } else zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0105)));
     return;
   }
   const k = e.deltaMode === 1 ? 16 : 1;
