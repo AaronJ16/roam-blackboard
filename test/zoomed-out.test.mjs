@@ -2,6 +2,7 @@
 // titles on hover, and arrowheads in proportion.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { fakeRoam, loadExt } from "./helpers.mjs";
 import { realBoard } from "./fake-dom.mjs";
 
@@ -11,6 +12,12 @@ test("arrowheads keep 13px until 42%, then shrink, but never below 5px", () => {
   const { arrowSize } = fn;
   assert.deepEqual([arrowSize(1), arrowSize(0.42), arrowSize(0.01)], [13, 13, 5]);
   assert.ok(arrowSize(0.2) < 10 && arrowSize(0.2) > arrowSize(0.1));
+});
+
+test("lines keep 2.75px until 42%, then thin, but never below 1.5px", () => {
+  const { lineWidth } = fn;
+  assert.deepEqual([lineWidth(2), lineWidth(1), lineWidth(0.42), lineWidth(0.01)], [2.75, 2.75, 2.75, 1.5]);
+  assert.ok(lineWidth(0.2) < 2.75 && lineWidth(0.2) > lineWidth(0.1));
 });
 
 // ---- on the board
@@ -54,6 +61,29 @@ test("section labels keep their size on screen during a zoom, not only after it"
   t.ext.B.view = { x: 0, y: 0, s: 0.25 };
   t.ext.fn.applyView();
   assert.equal(t.ext.B.els.secLayer.style["--linv"], "4.0000");
+});
+
+// The board's zoom is a CSS transform, which thins a line's stroke with everything else
+// (non-scaling-stroke does not see it), so the lines layer carries the factor that undoes it.
+test("lines keep their weight on screen during a zoom, and stay easy to click", async () => {
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0), card("c2", "market-01", 2000, 0)], edges: [{ id: "e1", from: "c1", to: "c2" }] }, { s: 0.5 });
+  const svg = t.ext.B.els.edgesSvg;
+  assert.equal(svg.style["--ek"], "2.0000");
+  assert.equal(svg.style["--eh"], "2.0000");
+  t.ext.B.view = { x: 0, y: 0, s: 0.1 };
+  t.ext.fn.applyView();
+  assert.equal(svg.style["--ek"], (1.5 / 2.75 / 0.1).toFixed(4));
+  assert.equal(svg.style["--eh"], "10.0000");
+  t.ext.B.view = { x: 0, y: 0, s: 2 };
+  t.ext.fn.applyView();
+  assert.equal(svg.style["--ek"], "0.5000");
+});
+
+test("line styles are sized by the factor, not by non-scaling-stroke", () => {
+  const css = readFileSync(new URL("../extension.js", import.meta.url), "utf8");
+  assert.ok(!css.includes("non-scaling-stroke"));
+  assert.match(css, /\.wb-edge \{[^}]*stroke-width: calc\(2\.75px \* var\(--ek, 1\)\)/);
+  assert.match(css, /\.wb-edge-hit \{[^}]*stroke-width: calc\(16px \* var\(--eh, 1\)\)/);
 });
 
 test("Fit shows the whole board", async () => {

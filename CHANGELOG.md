@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Lines keep their weight on screen at every zoom. They used to thin out as the board zoomed out, down to a hairline; now they hold 2.75px down to 42% and ease to 1.5px below that
+- Dashed lines and the dotted reference lines keep their spacing on screen
+- A line is as easy to click zoomed out as at 100%
+
 ## 1.4.0
 
 - A card whose page has a board of its own, or that mentions such a page, has a **Board** button. A page card with a board is marked

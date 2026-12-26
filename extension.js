@@ -23,6 +23,7 @@ const isComments = (string) => (string || "").trim() === "[[roam/comments]]";
 const isAside = (string) => isMarker(string) || isComments(string);
 const PROP_KEY = "workbench-layout";
 const ARROW = 13; // arrowhead size in screen px
+const LINE = 2.75; // line weight in screen px
 const FAR = 0.42; // zoomed out below this: section labels are cut at their section's width, links rest
 const CMD_OPEN = "Blackboard: Open board for this page";
 const CMD_GO = "Blackboard: Go to board…";
@@ -93,13 +94,15 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-reconnecting .wb-edge.wb-sel { opacity: 0.25; }
 /* The lines get a layer of their own: drawn into the cards' layer, they made zooming and panning at 100% about twice as slow (measured). */
 #${ROOT_ID} svg.wb-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible !important; pointer-events: none; will-change: transform; }
-.wb-edge { fill: none; stroke: #8f959d; stroke-width: 2.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.wb-edge.wb-sel { stroke: #4f7cff; stroke-width: 3.25; }
-.wb-edge.wb-temp { stroke: #4f7cff; stroke-dasharray: 6 5; }
-.wb-edge.wb-dashed { stroke-dasharray: 7 6; }
+/* Lines hold their weight on screen. The board's zoom is a CSS transform, which the stroke would
+   shrink with: --ek (weight) and --eh (the width that takes a click) undo it, set on every frame. */
+.wb-edge { fill: none; stroke: #8f959d; stroke-width: calc(2.75px * var(--ek, 1)); stroke-linejoin: round; }
+.wb-edge.wb-sel { stroke: #4f7cff; stroke-width: calc(3.25px * var(--ek, 1)); }
+.wb-edge.wb-temp { stroke: #4f7cff; stroke-dasharray: calc(6px * var(--ek, 1)) calc(5px * var(--ek, 1)); }
+.wb-edge.wb-dashed { stroke-dasharray: calc(7px * var(--ek, 1)) calc(6px * var(--ek, 1)); }
 .wb-dot-auto { background: conic-gradient(#de5b5b, #d4a017, #3fa66a, #4a86e8, #9471e6, #de5b5b) !important; }
-.wb-refline { fill: none; stroke: #8b7bd8; stroke-width: 2; stroke-dasharray: 0.1 6; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
-.wb-edge-hit { fill: none; stroke: transparent; stroke-width: 16; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
+.wb-refline { fill: none; stroke: #8b7bd8; stroke-width: calc(2px * var(--ek, 1)); stroke-dasharray: calc(0.1px * var(--ek, 1)) calc(6px * var(--ek, 1)); stroke-linecap: round; pointer-events: none; }
+.wb-edge-hit { fill: none; stroke: transparent; stroke-width: calc(16px * var(--eh, 1)); pointer-events: stroke; cursor: pointer; }
 .wb-elabel { position: absolute; transform: translate(-50%, -50%); background: #f3f3f1; padding: 2px 8px;
   border-radius: 6px; font-size: calc(13px * max(1, var(--inv) * 0.7)); color: #5b6068; white-space: nowrap; pointer-events: none; }
 
@@ -3619,6 +3622,8 @@ function applyView() {
   // the expensive part of zooming; level changes apply at once.
   const root = B.els.root;
   B.els.secLayer.style.setProperty("--linv", (1 / s).toFixed(4));
+  B.els.edgesSvg.style.setProperty("--ek", (lineWidth(s) / LINE / s).toFixed(4));
+  B.els.edgesSvg.style.setProperty("--eh", (1 / s).toFixed(4));
   const far = s < FAR, vfar = s < 0.11;
   const levelChanged = far !== root.classList.contains("wb-far") || vfar !== root.classList.contains("wb-vfar");
   const setInv = () => {
@@ -3627,7 +3632,7 @@ function applyView() {
     // Card text scales with the board, so a zoomed-out board stays a
     // true miniature. --tb/--bb stay 1; they remain in the CSS as hooks.
     refreshOverflow();
-    // Arrowheads keep one on-screen size, like the lines' non-scaling stroke, until zoomed out.
+    // Arrowheads keep one on-screen size, like the lines' weight, until zoomed out.
     const mk = String(arrowSize(B.view.s) / B.view.s);
     B.els.edgesSvg.querySelectorAll("marker").forEach((m) => { m.setAttribute("markerWidth", mk); m.setAttribute("markerHeight", mk); });
     root.classList.toggle("wb-far", B.view.s < FAR);
@@ -3650,6 +3655,7 @@ function applyView() {
 
 const TITLE_PX = 12; // card titles smaller than this on screen can't be read
 const arrowSize = (s) => clamp(ARROW * Math.sqrt(s / FAR), 5, ARROW);
+const lineWidth = (s) => clamp(LINE * Math.sqrt(s / FAR), 1.5, LINE);
 
 // A card's title in plain text; for a note, its first line.
 function farTitle(c, ct) {
