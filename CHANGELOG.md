@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- Cards have more room around their text, above the title most of all
+- Text under a card's title stands out more, in dark mode and in light mode
+- Lines of card text sit slightly closer together, so a card with a set height still fits its text
+- A card with a set height fades at the bottom only when its text is really cut off
+
 ## 1.5.0
 
 - From 30% zoom down, a card shows only its title, large and one size on screen. Hovering a title that is cut short shows all of it

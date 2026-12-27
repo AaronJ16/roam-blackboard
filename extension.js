@@ -121,7 +121,8 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-guide-h { height: calc(1px * var(--inv)); margin-top: calc(-0.5px * var(--inv)); }
 .wb-card.wb-combine::after { content: "Release to combine"; position: absolute; left: 50%; top: -12px; transform: translate(-50%, -100%);
   background: #e39b2e; color: #fff; font-size: calc(12px * var(--inv)); font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-.wb-card-inner { padding: 20px 24px 20px; overflow: hidden; }
+/* --pt: room above the title, less on a card too short for it (topRoom). */
+.wb-card-inner { padding: var(--pt, 48px) 36px min(24px, var(--pt, 48px)); overflow: hidden; }
 /* Notes: board-only, not blocks. Dashed edge and a small label set them apart from cards. */
 .wb-card.wb-note { background: #fff6cc; border: 1.5px dashed rgba(150,120,30,0.5); box-shadow: 0 1px 2px rgba(15,23,42,0.06); }
 /* A small sticky-note mark in the corner; it scales with the card like the text does. */
@@ -134,7 +135,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-card.wb-note .wb-body { margin-top: 0; }
 .wb-nline { min-height: 1em; }
 .wb-card.wb-note.wb-editing .wb-card-inner { padding: 16px 28px 16px 20px; }
-.wb-note-ta { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.4; padding: 0; overflow: hidden; }
+.wb-note-ta { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.3; padding: 0; overflow: hidden; }
 .wb-card.wb-fixedh .wb-card-inner { height: 100%; }
 .wb-card.wb-fixedh.wb-overflow:not(.wb-editing) .wb-card-inner { -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 /* Scrolled long cards fade at the top too; at the end, only the top. */
@@ -148,7 +149,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-title:empty::before { content: "Untitled"; color: #a3a7ae; }
 .wb-pagecard .wb-title::before { content: "▤  "; color: #9aa0a8; font-weight: 400; }
 .wb-pagecard.wb-hasboard .wb-title::before { content: "▦  "; color: #4f7cff; }
-.wb-body { margin-top: 10px; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.4; color: #3a3f46; word-wrap: break-word; }
+.wb-body { margin-top: 10px; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.3; color: #33383f; word-wrap: break-word; }
 .wb-body:empty { display: none; }
 /* Body lines start at the title's left edge, with no guide line. */
 .wb-body > ul, .wb-body > ol { margin: 0; }
@@ -219,27 +220,27 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 /* Pull Roam's editor left over its hidden root bullet so the title lines up with the preview. */
 .wb-card.wb-editing .wb-roam > .rm-api-render--block { margin-left: -26px; width: calc(100% + 26px); }
 .wb-card.wb-editing .wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-children > .rm-multibar { transform: translateX(33px); }
-.wb-roam :is(.rm-block-text, .rm-block-input) { font-size: calc(16px * var(--fs, 1)) !important; line-height: 1.4 !important; }
+.wb-roam :is(.rm-block-text, .rm-block-input) { font-size: calc(16px * var(--fs, 1)) !important; line-height: 1.3 !important; }
 .wb-card.wb-editing .wb-handle { display: none; }
-.wb-card.wb-editing .wb-card-inner { padding: 20px 24px 20px 10px; }
+.wb-card.wb-editing .wb-card-inner { padding: var(--pt, 48px) 36px min(24px, var(--pt, 48px)) 22px; }
 /* The editor uses the board view's exact metrics (size, line height, spacing, width), so text
    doesn't move when you click into a card. Roam's own padding, minimum heights and Roam Studio's
    heading margins are zeroed; top-level lines get the preview's 7px gap, nested lists 4px. */
 .wb-card.wb-editing .wb-roam .rm-block-main { margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
 .wb-card.wb-editing .wb-roam :is(.rm-block-text, .rm-block-input) { padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important;
-  font-size: calc(16px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.4 !important; }
+  font-size: calc(16px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.3 !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 { margin-top: 10px !important; margin-left: var(--wb-l1, 0px) !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 > .rm-multibar { display: none !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 > .roam-block-container { margin-bottom: 7px !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children:not(.rm-level-1):has(> .roam-block-container) { margin-top: 4px !important; margin-bottom: 0 !important; }
-.wb-card.wb-editing .wb-roam .controls { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; height: calc(16px * var(--fs, 1) * var(--bb, 1) * 1.4) !important; }
+.wb-card.wb-editing .wb-roam .controls { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; height: calc(16px * var(--fs, 1) * var(--bb, 1) * 1.3) !important; }
 /* Roam keeps a 24px slot right of each line (reference counts); let text run into it, as on the board. */
 .wb-card.wb-editing .wb-roam .rm-block-main > .rm-block-separator + * { margin-right: -24px !important; }
 /* Roam also keeps a strip at least 116px wide between a line and that slot, which would wrap the text early. */
 .wb-card.wb-editing .wb-roam .rm-block-separator { min-width: 0 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-1 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.15em !important; font-size: calc(24px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.25 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-2 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.1em !important; font-size: calc(20px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.3 !important; }
-.wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-3 > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-size: calc(16.8px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.4 !important; }
+.wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-3 > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-size: calc(16.8px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.3 !important; }
 .wb-roam .roamjs-outline-pin-control { display: none; }
 .wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-main > .controls { visibility: hidden; width: 10px; }
 .wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-weight: 700; font-size: calc(26px * var(--fs, 1) * var(--tb, 1)) !important; line-height: 1.25 !important; }
@@ -537,7 +538,7 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 .wb-dark .wb-card:hover { box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px -10px rgba(0,0,0,0.6); }
 .wb-dark .wb-far .wb-card:not(.wb-dragging), .wb-dark.wb-far .wb-card:not(.wb-dragging) { box-shadow: none; }
 .wb-dark .wb-title:empty::before { color: #6e7178; }
-.wb-dark .wb-body { color: #c4c6cb; }
+.wb-dark .wb-body { color: #d4d6da; }
 .wb-dark .wb-body > ul, .wb-dark .wb-body > ol { border-left-color: #3a3c40; }
 .wb-dark .wb-body li::marker { color: #62666d; }
 .wb-dark .wb-body pre, .wb-dark code { background: #313134 !important; color: #d6d7da; }
@@ -2687,6 +2688,7 @@ const TEXT_KEY = "wb-text";
 const TEXT_STEPS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
 function applyTextSize() {
   B.els.root.style.setProperty("--fs", (B.fs * TEXT).toFixed(3));
+  for (const c of B.layout.cards) { const el = B.cardEls.get(c.id); if (el) el.style.setProperty("--pt", topRoom(c) + "px"); }
   refreshOverflow();
 }
 function stepTextSize(dir) {
@@ -2702,7 +2704,7 @@ function refreshOverflow() {
     if (!B) return;
     for (const el of B.cardEls.values()) {
       const inner = el.firstElementChild;
-      el.classList.toggle("wb-overflow", !!inner && inner.scrollHeight > inner.clientHeight + 2);
+      el.classList.toggle("wb-overflow", !!inner && isCut(inner));
     }
   });
 }
@@ -2968,7 +2970,7 @@ function buildDom() {
       const id = en.target.dataset.id;
       const hgt = en.target.offsetHeight;
       const inner = en.target.firstElementChild;
-      if (inner) en.target.classList.toggle("wb-overflow", inner.scrollHeight > inner.clientHeight + 2);
+      if (inner) en.target.classList.toggle("wb-overflow", isCut(inner));
       if (id && B.heights.get(id) !== hgt) {
         B.heights.set(id, hgt);
         changed = true;
@@ -3144,6 +3146,13 @@ function renderEmpty() {
   );
 }
 
+// Is a card's text cut off by its set height? Running into the room below the text (24) is fine, most of the way.
+const isCut = (inner) => inner.scrollHeight > inner.clientHeight + 16;
+
+// Room above a card's title, in board units. A card with a set height too short for it centers its title instead.
+const TOP_ROOM = 48;
+const topRoom = (c) => (c.h ? Math.round(clamp((c.h - 26 * TEXT * B.fs * 1.25) / 2, 6, TOP_ROOM)) : TOP_ROOM);
+
 function renderCard(c) {
   let el = B.cardEls.get(c.id);
   if (!el) {
@@ -3163,7 +3172,7 @@ function renderCard(c) {
     el._ct = ct;
     requestAnimationFrame(() => {
       const inner = el.firstElementChild;
-      el.classList.toggle("wb-overflow", !!inner && inner.scrollHeight > inner.clientHeight + 2);
+      el.classList.toggle("wb-overflow", !!inner && isCut(inner));
     });
   }
   el.classList.toggle("wb-pagecard", !!ct.isPage);
@@ -3179,6 +3188,7 @@ function renderCard(c) {
   el.style.width = (c.w || CARD_W) + "px";
   el.style.height = c.h ? c.h + "px" : "";
   el.style.minHeight = c.h ? c.h + "px" : "";
+  el.style.setProperty("--pt", topRoom(c) + "px");
   if (B.els.root.classList.contains("wb-titles")) bigTitle(c, el);
   el.style.background = c.note && !c.color ? "" : cardPalette()[c.color || "none"] || cardPalette().none;
 }
