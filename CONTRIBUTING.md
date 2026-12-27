@@ -8,6 +8,8 @@ Blackboard is one plain JavaScript file, `extension.js`, with no dependencies an
 2. In Roam: Settings → Roam Depot → Developer mode, then load this folder, or load that address.
 3. After a change, press `ctrl-d ctrl-r` in Roam to reload it.
 
+To run the latest `main` without a copy of your own, load `https://aaronj16.github.io/roam-blackboard/` there instead. Each push to `main` that passes the tests is published to it, within about ten minutes.
+
 Use a test graph. `http://127.0.0.1:8765/test/mock/index.html` also opens a board on made-up data, without Roam.
 
 `test/live/load.js` runs your working copy in a real graph with the extension's writes blocked. Read its first lines before you use it: Roam's own editor isn't blocked.

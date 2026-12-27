@@ -1,0 +1,40 @@
+# Puts the extension on the project's Pages site, so Roam's developer mode can load it from
+# https://aaronj16.github.io/roam-blackboard/ and pick up a push to main within about ten minutes.
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Copy the extension beside the demo page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp extension.js README.md CHANGELOG.md site/
+          cd site
+          git add extension.js README.md CHANGELOG.md
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish ${GITHUB_SHA::7}"
+          git push
+          # A push made with the workflow's own token doesn't start a Pages build.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
