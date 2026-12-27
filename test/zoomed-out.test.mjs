@@ -14,10 +14,10 @@ test("arrowheads keep 13px until 42%, then shrink, but never below 5px", () => {
   assert.ok(arrowSize(0.2) < 10 && arrowSize(0.2) > arrowSize(0.1));
 });
 
-test("lines keep 2.75px until 42%, then thin, but never below 1.5px", () => {
+test("lines keep 2.34px until 42%, then thin, but never below 1.28px", () => {
   const { lineWidth } = fn;
-  assert.deepEqual([lineWidth(2), lineWidth(1), lineWidth(0.42), lineWidth(0.01)], [2.75, 2.75, 2.75, 1.5]);
-  assert.ok(lineWidth(0.2) < 2.75 && lineWidth(0.2) > lineWidth(0.1));
+  assert.deepEqual([lineWidth(2), lineWidth(1), lineWidth(0.42), lineWidth(0.01)], [2.34, 2.34, 2.34, 1.28]);
+  assert.ok(lineWidth(0.2) < 2.34 && lineWidth(0.2) > lineWidth(0.1));
 });
 
 // ---- on the board
@@ -72,7 +72,7 @@ test("lines keep their weight on screen during a zoom, and stay easy to click", 
   assert.equal(svg.style["--eh"], "2.0000");
   t.ext.B.view = { x: 0, y: 0, s: 0.1 };
   t.ext.fn.applyView();
-  assert.equal(svg.style["--ek"], (1.5 / 2.75 / 0.1).toFixed(4));
+  assert.equal(svg.style["--ek"], (1.28 / 2.34 / 0.1).toFixed(4));
   assert.equal(svg.style["--eh"], "10.0000");
   t.ext.B.view = { x: 0, y: 0, s: 2 };
   t.ext.fn.applyView();
@@ -82,8 +82,23 @@ test("lines keep their weight on screen during a zoom, and stay easy to click", 
 test("line styles are sized by the factor, not by non-scaling-stroke", () => {
   const css = readFileSync(new URL("../extension.js", import.meta.url), "utf8");
   assert.ok(!css.includes("non-scaling-stroke"));
-  assert.match(css, /\.wb-edge \{[^}]*stroke-width: calc\(2\.75px \* var\(--ek, 1\)\)/);
+  assert.match(css, /\.wb-edge \{[^}]*stroke-width: calc\(2\.34px \* var\(--ek, 1\)\)/);
   assert.match(css, /\.wb-edge-hit \{[^}]*stroke-width: calc\(16px \* var\(--eh, 1\)\)/);
+});
+
+// Back to front: a section's fill, the lines, its label, the cards. The section's own box lets
+// clicks through, so a line inside a section can still be clicked.
+test("lines run over a section's fill and behind its label", async () => {
+  const css = readFileSync(new URL("../extension.js", import.meta.url), "utf8");
+  assert.match(css, /svg\.wb-edges \{[^}]*z-index: -1;/);
+  assert.match(css, /\.wb-section::before \{[^}]*background: var\(--fill\);[^}]*z-index: -2;[^}]*pointer-events: auto;/);
+  assert.match(css, /\n\.wb-section \{[^}]*pointer-events: none;/);
+  assert.doesNotMatch(css, /\n\.wb-section \{[^}]*z-index/);
+  assert.doesNotMatch(css, /\n\.wb-sec-label \{[^}]*z-index/);
+  const t = await open({ sections: ROW() });
+  const el = t.ext.B.secEls.get("a");
+  assert.ok(el.style["--fill"] && el.style["--frame"]);
+  assert.ok(!el.style.background, "a fill on the section itself would cover the lines");
 });
 
 test("Fit shows the whole board", async () => {

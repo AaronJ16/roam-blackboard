@@ -23,7 +23,7 @@ const isComments = (string) => (string || "").trim() === "[[roam/comments]]";
 const isAside = (string) => isMarker(string) || isComments(string);
 const PROP_KEY = "workbench-layout";
 const ARROW = 13; // arrowhead size in screen px
-const LINE = 2.75; // line weight in screen px
+const LINE = 2.34; // line weight in screen px
 const FAR = 0.42; // zoomed out below this: section labels are cut at their section's width, links rest
 const CMD_OPEN = "Blackboard: Open board for this page";
 const CMD_GO = "Blackboard: Go to board…";
@@ -93,15 +93,15 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-reconnecting .wb-eend, .wb-reconnecting .wb-seltools { display: none !important; }
 .wb-reconnecting .wb-edge.wb-sel { opacity: 0.25; }
 /* The lines get a layer of their own: drawn into the cards' layer, they made zooming and panning at 100% about twice as slow (measured). */
-#${ROOT_ID} svg.wb-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible !important; pointer-events: none; will-change: transform; }
+#${ROOT_ID} svg.wb-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible !important; pointer-events: none; will-change: transform; z-index: -1; }
 /* Lines hold their weight on screen. The board's zoom is a CSS transform, which the stroke would
    shrink with: --ek (weight) and --eh (the width that takes a click) undo it, set on every frame. */
-.wb-edge { fill: none; stroke: #8f959d; stroke-width: calc(2.75px * var(--ek, 1)); stroke-linejoin: round; }
-.wb-edge.wb-sel { stroke: #4f7cff; stroke-width: calc(3.25px * var(--ek, 1)); }
+.wb-edge { fill: none; stroke: #8f959d; stroke-width: calc(2.34px * var(--ek, 1)); stroke-linejoin: round; }
+.wb-edge.wb-sel { stroke: #4f7cff; stroke-width: calc(2.76px * var(--ek, 1)); }
 .wb-edge.wb-temp { stroke: #4f7cff; stroke-dasharray: calc(6px * var(--ek, 1)) calc(5px * var(--ek, 1)); }
 .wb-edge.wb-dashed { stroke-dasharray: calc(7px * var(--ek, 1)) calc(6px * var(--ek, 1)); }
 .wb-dot-auto { background: conic-gradient(#de5b5b, #d4a017, #3fa66a, #4a86e8, #9471e6, #de5b5b) !important; }
-.wb-refline { fill: none; stroke: #8b7bd8; stroke-width: calc(2px * var(--ek, 1)); stroke-dasharray: calc(0.1px * var(--ek, 1)) calc(6px * var(--ek, 1)); stroke-linecap: round; pointer-events: none; }
+.wb-refline { fill: none; stroke: #8b7bd8; stroke-width: calc(1.7px * var(--ek, 1)); stroke-dasharray: calc(0.1px * var(--ek, 1)) calc(6px * var(--ek, 1)); stroke-linecap: round; pointer-events: none; }
 .wb-edge-hit { fill: none; stroke: transparent; stroke-width: calc(16px * var(--eh, 1)); pointer-events: stroke; cursor: pointer; }
 .wb-elabel { position: absolute; transform: translate(-50%, -50%); background: #f3f3f1; padding: 2px 8px;
   border-radius: 6px; font-size: calc(13px * max(1, var(--inv) * 0.7)); color: #5b6068; white-space: nowrap; pointer-events: none; }
@@ -248,8 +248,14 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-rs-se { right: -7px; bottom: -7px; width: 16px; height: 16px; cursor: nwse-resize; }
 
 /* Frame: a 1px line at every zoom, small corners. */
-.wb-section { position: absolute; border-radius: 8px; border: solid; border-width: max(1px, calc(1px * var(--inv))); }
-.wb-section.wb-sel { box-shadow: 0 0 0 2px #4f7cff; }
+.wb-section { --bw: max(1px, calc(1px * var(--inv))); position: absolute; border-radius: 8px; border: var(--bw) solid transparent; pointer-events: none; }
+.wb-section > * { pointer-events: auto; }
+/* The fill and frame go under the lines (z-index -1), so a line runs over its section but behind the
+   label. The section's own box takes no clicks: it would cover the lines. Its fill takes them. */
+.wb-section::before { content: ""; position: absolute; inset: calc(-1 * var(--bw)); border: var(--bw) solid var(--frame); border-radius: inherit; background: var(--fill); z-index: -2; pointer-events: auto; }
+/* See-through, a section is layered as one piece, so all of it goes under the lines. */
+.wb-section.wb-dim, .wb-finding .wb-section:not(.wb-found) { z-index: -2; }
+.wb-section.wb-sel::before { box-shadow: 0 0 0 2px #4f7cff; }
 /* Compact tag above the frame's top-left corner, one size on screen at every zoom up to 100%.
    Everything is in em so the pill keeps its shape (line-height must be set: Roam's fixed 26px
    would let big text spill out). */
@@ -272,7 +278,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-section .wb-rs-se { right: calc(var(--t) * -0.8); bottom: calc(var(--t) * -0.8); cursor: nwse-resize; }
 .wb-section .wb-rs-ne { right: calc(var(--t) * -0.8); top: calc(var(--t) * -0.8); cursor: nesw-resize; }
 .wb-section .wb-rs-sw { left: calc(var(--t) * -0.8); bottom: calc(var(--t) * -0.8); cursor: nesw-resize; }
-.wb-section:hover:not(.wb-sel) { box-shadow: 0 0 0 calc(1px * var(--inv)) rgba(79,124,255,0.35); }
+.wb-section:hover:not(.wb-sel)::before { box-shadow: 0 0 0 calc(1px * var(--inv)) rgba(79,124,255,0.35); }
 
 .wb-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; z-index: 10; }
 .wb-top > .wb-pill { flex-shrink: 0; }
@@ -3190,8 +3196,8 @@ function renderSection(s) {
   el.style.top = s.y + "px";
   el.style.width = s.w + "px";
   el.style.height = s.h + "px";
-  el.style.background = col.fill;
-  el.style.borderColor = col.stroke;
+  el.style.setProperty("--fill", col.fill);
+  el.style.setProperty("--frame", col.stroke);
   el.classList.toggle("wb-sel", B.sel.has(s.id));
   el.classList.toggle("wb-dim", isDim(s.id));
 }
@@ -3655,7 +3661,7 @@ function applyView() {
 
 const TITLE_PX = 12; // card titles smaller than this on screen can't be read
 const arrowSize = (s) => clamp(ARROW * Math.sqrt(s / FAR), 5, ARROW);
-const lineWidth = (s) => clamp(LINE * Math.sqrt(s / FAR), 1.5, LINE);
+const lineWidth = (s) => clamp(LINE * Math.sqrt(s / FAR), 1.28, LINE);
 
 // A card's title in plain text; for a note, its first line.
 function farTitle(c, ct) {

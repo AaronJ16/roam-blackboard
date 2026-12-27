@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2
+
+- Lines are about 15% thinner: 2.34px down to 42% zoom, easing to 1.28px below that. Selected and reference lines are thinner to match
+- Lines run behind section labels instead of across them
+
 ## 1.4.1
 
 - Lines keep their weight on screen at every zoom. They used to thin out as the board zoomed out, down to a hairline; now they hold 2.75px down to 42% and ease to 1.5px below that
