@@ -249,7 +249,7 @@ test("choosing an entry selects it and centers it beside the outline, even if it
   B.view = { x: 300, y: 100, s: 0.5 };
   fn.flyTo("bold");
   assert.deepEqual([...B.sel], ["bold"]);
-  assert.equal(t.views[0].s, 1);
+  assert.equal(t.views[0].s, 1.2, "100%");
   assert.deepEqual(middle(t.views[0], fn.cardById("bold")), [725, 425]); // 250 to 1200, and a little below the middle for the toolbar
   fn.flyTo("bold"); // selected already: a click on the board would edit it now
   assert.deepEqual(t.edits, []);
@@ -267,7 +267,7 @@ test("a section or a large card is fitted, and nothing is enlarged past 100%", (
     assert.equal(middle(v, r)[0], 725);
   }
   fn.flyTo("Small");
-  assert.equal(t.views.at(-1).s, 1);
+  assert.equal(t.views.at(-1).s, 1.2, "100%");
 });
 
 test("choosing an entry ends an edit, or one about to start; an entry that has gone does nothing", () => {
@@ -375,11 +375,11 @@ test("the zoom buttons and ⇧0 keep the middle of the open space still", () => 
   fn.flyTo("bold");
   const from = (B.view = { ...t.views.at(-1) });
   fn.zoomBy(1.25);
-  assert.equal(t.views.at(-1).s, 1.25);
+  assert.equal(t.views.at(-1).s, 1.5, "125%");
   assert.equal(middle(t.views.at(-1), fn.cardById("bold"))[0], 725);
   t.key("0", { code: "Digit0", shiftKey: true });
   assert.ok(Math.abs(held(t.views.at(-1), from)) < 0.01);
-  assert.equal(fn.viewCenterWorld().x, 725 - from.x);
+  assert.equal(t.views.at(-1).s, 1.2, "100%");
   fn.toggleOutline(false);
   B.view = { x: 0, y: 0, s: 1 };
   assert.deepEqual(fn.viewCenterWorld(), { x: 600, y: 400 });

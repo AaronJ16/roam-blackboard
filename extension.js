@@ -24,7 +24,11 @@ const isAside = (string) => isMarker(string) || isComments(string);
 const PROP_KEY = "workbench-layout";
 const ARROW = 13; // arrowhead size in screen px
 const LINE = 2.34; // line weight in screen px
-const FAR = 0.42; // zoomed out below this: section labels are cut at their section's width, links rest
+const FAR = 0.42; // zoom, as the zoom bar shows it. Zoomed out below this: section labels are cut at their section's width, links rest
+const TITLES = 0.305; // from 30% on the zoom bar down, a card shows only its title, large
+const BIG = 16; // size of those titles, in px at 100%
+const SCREEN = 1.2; // screen px per board unit at 100%, however far Roam's own window is zoomed
+const TEXT = 1.22; // card text size at "Text size 100%", over the sizes in the CSS
 const CMD_OPEN = "Blackboard: Open board for this page";
 const CMD_GO = "Blackboard: Go to board…";
 const CARD_W = 360;
@@ -44,7 +48,7 @@ const CARD_COLORS = {
 };
 // Dark theme: charcoal canvas, lifted cards, saturated section labels.
 const CARD_COLORS_DARK = {
-  none: "#262628",
+  none: "#242529",
   yellow: "#3a3322",
   red: "#3d2627",
   blue: "#1f2b3c",
@@ -130,7 +134,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-card.wb-note .wb-body { margin-top: 0; }
 .wb-nline { min-height: 1em; }
 .wb-card.wb-note.wb-editing .wb-card-inner { padding: 16px 28px 16px 20px; }
-.wb-note-ta { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.55; padding: 0; overflow: hidden; }
+.wb-note-ta { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.4; padding: 0; overflow: hidden; }
 .wb-card.wb-fixedh .wb-card-inner { height: 100%; }
 .wb-card.wb-fixedh.wb-overflow:not(.wb-editing) .wb-card-inner { -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 /* Scrolled long cards fade at the top too; at the end, only the top. */
@@ -140,11 +144,11 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-card.wb-fixedh.wb-editing { height: auto !important; }
 .wb-card.wb-fixedh.wb-editing .wb-card-inner { height: auto; }
 /* --fs: text size chosen with A−/A+. Card text scales with the board (--tb/--bb stay 1). */
-.wb-title { font-size: calc(22px * var(--fs, 1) * var(--tb, 1)); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; word-wrap: break-word; }
+.wb-title { font-size: calc(26px * var(--fs, 1) * var(--tb, 1)); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; word-wrap: break-word; }
 .wb-title:empty::before { content: "Untitled"; color: #a3a7ae; }
 .wb-pagecard .wb-title::before { content: "▤  "; color: #9aa0a8; font-weight: 400; }
 .wb-pagecard.wb-hasboard .wb-title::before { content: "▦  "; color: #4f7cff; }
-.wb-body { margin-top: 10px; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.55; color: #3a3f46; word-wrap: break-word; }
+.wb-body { margin-top: 10px; font-size: calc(16px * var(--fs, 1) * var(--bb, 1)); line-height: 1.4; color: #3a3f46; word-wrap: break-word; }
 .wb-body:empty { display: none; }
 /* Body lines start at the title's left edge, with no guide line. */
 .wb-body > ul, .wb-body > ol { margin: 0; }
@@ -201,6 +205,13 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 .wb-far .wb-card:not(.wb-dragging) { box-shadow: none; }
 .wb-far .wb-handle, .wb-far .wb-card .wb-rs { display: none; }
 
+/* At 30% and below, a card is its title alone, one size on screen (--big) and cut to the card. */
+.wb-big { display: none; }
+.wb-titles .wb-card.wb-titled:not(.wb-editing) > .wb-big { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; overflow: hidden; pointer-events: none;
+  font-size: var(--big); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-align: center; }
+.wb-big > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow: hidden; max-height: 100%; padding: 0 0.4em; overflow-wrap: anywhere; }
+.wb-titles .wb-card.wb-titled:not(.wb-editing) > .wb-card-inner { visibility: hidden; }
+
 .wb-roam { display: none; }
 .wb-card.wb-editing { z-index: 5; outline: 2px solid #4f7cff; outline-offset: 1px; }
 .wb-card.wb-editing .wb-title, .wb-card.wb-editing .wb-body { display: none; }
@@ -208,7 +219,7 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
 /* Pull Roam's editor left over its hidden root bullet so the title lines up with the preview. */
 .wb-card.wb-editing .wb-roam > .rm-api-render--block { margin-left: -26px; width: calc(100% + 26px); }
 .wb-card.wb-editing .wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-children > .rm-multibar { transform: translateX(33px); }
-.wb-roam :is(.rm-block-text, .rm-block-input) { font-size: calc(16px * var(--fs, 1)) !important; line-height: 1.6 !important; }
+.wb-roam :is(.rm-block-text, .rm-block-input) { font-size: calc(16px * var(--fs, 1)) !important; line-height: 1.4 !important; }
 .wb-card.wb-editing .wb-handle { display: none; }
 .wb-card.wb-editing .wb-card-inner { padding: 20px 24px 20px 10px; }
 /* The editor uses the board view's exact metrics (size, line height, spacing, width), so text
@@ -216,22 +227,22 @@ body.wb-open .bp3-portal, body.wb-open .rm-autocomplete__results { z-index: 1000
    heading margins are zeroed; top-level lines get the preview's 7px gap, nested lists 4px. */
 .wb-card.wb-editing .wb-roam .rm-block-main { margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
 .wb-card.wb-editing .wb-roam :is(.rm-block-text, .rm-block-input) { padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important;
-  font-size: calc(16px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.55 !important; }
+  font-size: calc(16px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.4 !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 { margin-top: 10px !important; margin-left: var(--wb-l1, 0px) !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 > .rm-multibar { display: none !important; }
 .wb-card.wb-editing .wb-roam .rm-level-1 > .roam-block-container { margin-bottom: 7px !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children:not(.rm-level-1):has(> .roam-block-container) { margin-top: 4px !important; margin-bottom: 0 !important; }
-.wb-card.wb-editing .wb-roam .controls { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; height: calc(16px * var(--fs, 1) * var(--bb, 1) * 1.55) !important; }
+.wb-card.wb-editing .wb-roam .controls { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; height: calc(16px * var(--fs, 1) * var(--bb, 1) * 1.4) !important; }
 /* Roam keeps a 24px slot right of each line (reference counts); let text run into it, as on the board. */
 .wb-card.wb-editing .wb-roam .rm-block-main > .rm-block-separator + * { margin-right: -24px !important; }
 /* Roam also keeps a strip at least 116px wide between a line and that slot, which would wrap the text early. */
 .wb-card.wb-editing .wb-roam .rm-block-separator { min-width: 0 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-1 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.15em !important; font-size: calc(24px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.25 !important; }
 .wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-2 > .rm-block-main :is(.rm-block-text, .rm-block-input) { margin-top: 0.1em !important; font-size: calc(20px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.3 !important; }
-.wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-3 > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-size: calc(16.8px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.55 !important; }
+.wb-card.wb-editing .wb-roam .rm-block-children .rm-heading-level-3 > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-size: calc(16.8px * var(--fs, 1) * var(--bb, 1)) !important; line-height: 1.4 !important; }
 .wb-roam .roamjs-outline-pin-control { display: none; }
 .wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-main > .controls { visibility: hidden; width: 10px; }
-.wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-weight: 700; font-size: calc(22px * var(--fs, 1) * var(--tb, 1)) !important; line-height: 1.25 !important; }
+.wb-roam > .rm-api-render--block > .roam-block-container > .rm-block-main :is(.rm-block-text, .rm-block-input) { font-weight: 700; font-size: calc(26px * var(--fs, 1) * var(--tb, 1)) !important; line-height: 1.25 !important; }
 
 .wb-handle { position: absolute; width: calc(12px * min(var(--inv), 2.5)); height: calc(12px * min(var(--inv), 2.5));
   border-radius: 50%; background: #fff; border: 2px solid #4f7cff; opacity: 0; transition: opacity .12s; cursor: crosshair; z-index: 2; }
@@ -439,7 +450,7 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 #${ROOT_ID}.wb-dark .wb-ol.wb-missing { color: #f08a80; }
 #${ROOT_ID}.wb-dark .wb-ol.wb-on { background: rgba(79,124,255,0.26); }
 /* ---- card font (--wbf, chosen in the Font menu) ---- */
-#${ROOT_ID} :is(.wb-title, .wb-body) { font-family: var(--wbf); }
+#${ROOT_ID} :is(.wb-title, .wb-body, .wb-big) { font-family: var(--wbf); }
 #${ROOT_ID} .wb-roam :is(.rm-block-text, .rm-block-input, textarea) { font-family: var(--wbf) !important; }
 .wb-menu { position: absolute; z-index: 30; display: flex; flex-direction: column; padding: 6px; min-width: 220px; gap: 2px; line-height: 1.3; }
 .wb-menu-item { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 16px; border: 0; background: transparent;
@@ -512,15 +523,15 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 #${ROOT_ID}:not(.wb-dark) .wb-roam :is(code, .rm-code-block) { background: #f1f1ef !important; color: #1f2328 !important; }
 
 /* ---- dark theme ---- */
-#${ROOT_ID}.wb-dark { background: #1b1b1c; color: #e8e8ea; }
+#${ROOT_ID}.wb-dark { background: #181818; color: #e8e8ea; }
 .wb-dark .wb-edge { stroke: #b4b8bf; }
 .wb-dark .wb-refline { stroke: #a99bf0; }
 .wb-dark .wb-edge.wb-sel, .wb-dark .wb-edge.wb-temp { stroke: #6f93ff; }
 .wb-arrowhead { fill: #8f959d; }
 .wb-arrowhead-sel { fill: #4f7cff; }
 .wb-dark .wb-arrowhead { fill: #b4b8bf; }
-.wb-dark .wb-elabel { background: #1b1b1c; color: #a0a4ab; }
-.wb-dark .wb-eend { background: #1b1b1c; }
+.wb-dark .wb-elabel { background: #181818; color: #a0a4ab; }
+.wb-dark .wb-eend { background: #181818; }
 .wb-dark .wb-eend:hover { background: #6f93ff; }
 .wb-dark .wb-card { border-color: rgba(255,255,255,0.07); box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 8px 20px -10px rgba(0,0,0,0.5); }
 .wb-dark .wb-card:hover { box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 12px 28px -10px rgba(0,0,0,0.6); }
@@ -536,7 +547,7 @@ mark.wb-hit { background: rgba(255,214,10,0.55); color: inherit; border-radius: 
 #${ROOT_ID}.wb-dark mark.wb-c { background: color-mix(in srgb, var(--wbcd, #c9a227) 48%, transparent) !important; color: inherit !important; }
 .wb-dark .wb-missing .wb-title { color: #f08a80; }
 .wb-dark .wb-peek { background: #f2f2f3; color: #1f2328; }
-.wb-dark .wb-handle { background: #1b1b1c; }
+.wb-dark .wb-handle { background: #181818; }
 .wb-dark .wb-handle.wb-hot { background: #6f93ff; }
 .wb-dark .wb-arrowhead-sel { fill: #6f93ff; }
 .wb-dark .wb-pull:hover { background-color: rgba(255,255,255,0.08); }
@@ -2675,7 +2686,7 @@ async function placeInRows(uids) {
 const TEXT_KEY = "wb-text";
 const TEXT_STEPS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
 function applyTextSize() {
-  B.els.root.style.setProperty("--fs", String(B.fs));
+  B.els.root.style.setProperty("--fs", (B.fs * TEXT).toFixed(3));
   refreshOverflow();
 }
 function stepTextSize(dir) {
@@ -2961,6 +2972,7 @@ function buildDom() {
       if (id && B.heights.get(id) !== hgt) {
         B.heights.set(id, hgt);
         changed = true;
+        if (B.els.root.classList.contains("wb-titles") && cardById(id)) bigTitle(cardById(id), en.target);
       }
     }
     if (changed) { scheduleEdges(); refreshOutline(); }
@@ -3137,7 +3149,7 @@ function renderCard(c) {
   if (!el) {
     el = h("div", "wb-card");
     el.dataset.id = c.id;
-    el.innerHTML = `<div class="wb-card-inner"><div class="wb-title"></div><div class="wb-body"></div><div class="wb-roam"></div></div><div class="wb-handle wb-h-n" data-side="n"></div><div class="wb-handle wb-h-e" data-side="e"></div><div class="wb-handle wb-h-s" data-side="s"></div><div class="wb-handle wb-h-w" data-side="w"></div><div class="wb-rs wb-rs-e" data-rs="e"></div><div class="wb-rs wb-rs-se" data-rs="se"></div>`;
+    el.innerHTML = `<div class="wb-card-inner"><div class="wb-title"></div><div class="wb-body"></div><div class="wb-roam"></div></div><div class="wb-handle wb-h-n" data-side="n"></div><div class="wb-handle wb-h-e" data-side="e"></div><div class="wb-handle wb-h-s" data-side="s"></div><div class="wb-handle wb-h-w" data-side="w"></div><div class="wb-rs wb-rs-e" data-rs="e"></div><div class="wb-rs wb-rs-se" data-rs="se"></div><div class="wb-big"><span></span></div>`;
     B.els.cardLayer.append(el);
     B.cardEls.set(c.id, el);
     B.ro.observe(el);
@@ -3167,6 +3179,7 @@ function renderCard(c) {
   el.style.width = (c.w || CARD_W) + "px";
   el.style.height = c.h ? c.h + "px" : "";
   el.style.minHeight = c.h ? c.h + "px" : "";
+  if (B.els.root.classList.contains("wb-titles")) bigTitle(c, el);
   el.style.background = c.note && !c.color ? "" : cardPalette()[c.color || "none"] || cardPalette().none;
 }
 
@@ -3579,7 +3592,7 @@ function renderEdges() {
   }
   } finally { frameRects = frameById = null; }
   // One arrowhead per line color in use (markers can't take the line's color in every Chromium).
-  const defs = [...used].map((n) => `<marker id="wb-arrow-${n}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${arrowSize(B.view.s) / B.view.s}" markerHeight="${arrowSize(B.view.s) / B.view.s}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${edgeTone(n, pal)}"/></marker>`).join("");
+  const defs = [...used].map((n) => `<marker id="wb-arrow-${n}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${arrowSize(zoomOf()) / B.view.s}" markerHeight="${arrowSize(zoomOf()) / B.view.s}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${edgeTone(n, pal)}"/></marker>`).join("");
   for (const [id, it] of dom) if (!live.has(id)) { it.el.remove(); dom.delete(id); }
   if (B.edgeDefs !== defs) { g.firstElementChild.innerHTML = defs; B.edgeDefs = defs; }
   if (B.edgeLabels !== labels) { B.els.labelLayer.innerHTML = labels; B.edgeLabels = labels; }
@@ -3628,10 +3641,10 @@ function applyView() {
   // the expensive part of zooming; level changes apply at once.
   const root = B.els.root;
   B.els.secLayer.style.setProperty("--linv", (1 / s).toFixed(4));
-  B.els.edgesSvg.style.setProperty("--ek", (lineWidth(s) / LINE / s).toFixed(4));
+  B.els.edgesSvg.style.setProperty("--ek", (lineWidth(zoomOf(s)) / LINE / s).toFixed(4));
   B.els.edgesSvg.style.setProperty("--eh", (1 / s).toFixed(4));
-  const far = s < FAR, vfar = s < 0.11;
-  const levelChanged = far !== root.classList.contains("wb-far") || vfar !== root.classList.contains("wb-vfar");
+  const far = zoomOf(s) < FAR, vfar = zoomOf(s) < 0.11, titles = zoomOf(s) < TITLES;
+  const levelChanged = far !== root.classList.contains("wb-far") || vfar !== root.classList.contains("wb-vfar") || titles !== root.classList.contains("wb-titles");
   const setInv = () => {
     if (!B) return;
     root.style.setProperty("--inv", (1 / B.view.s).toFixed(4));
@@ -3639,15 +3652,17 @@ function applyView() {
     // true miniature. --tb/--bb stay 1; they remain in the CSS as hooks.
     refreshOverflow();
     // Arrowheads keep one on-screen size, like the lines' weight, until zoomed out.
-    const mk = String(arrowSize(B.view.s) / B.view.s);
+    const mk = String(arrowSize(zoomOf()) / B.view.s);
     B.els.edgesSvg.querySelectorAll("marker").forEach((m) => { m.setAttribute("markerWidth", mk); m.setAttribute("markerHeight", mk); });
-    root.classList.toggle("wb-far", B.view.s < FAR);
-    root.classList.toggle("wb-vfar", B.view.s < 0.11);
+    root.classList.toggle("wb-far", zoomOf() < FAR);
+    root.classList.toggle("wb-vfar", zoomOf() < 0.11);
+    root.classList.toggle("wb-titles", zoomOf() < TITLES);
+    if (zoomOf() < TITLES) for (const c of B.layout.cards) { const el = B.cardEls.get(c.id); if (el) bigTitle(c, el); }
   };
   clearTimeout(B.invTimer);
   if (levelChanged || !B.invSet) { setInv(); B.invSet = true; }
   else B.invTimer = setTimeout(setInv, 90);
-  const pct = Math.round(s * 100) + "%";
+  const pct = Math.round(zoomOf(s) * 100) + "%";
   if (B.els.zoomLabel.textContent !== pct) B.els.zoomLabel.textContent = pct;
   renderSelTools();
   clearTimeout(B.viewTimer);
@@ -3656,8 +3671,40 @@ function applyView() {
 }
 
 // ---------------------------------------------------------------- zoomed out
-// Below FAR only section headers keep their size: they stay on their section, cut at its width.
-// Cards are true miniatures; hovering one that is too small to read shows its title.
+// Below FAR section headers keep their size: they stay on their section, cut at its width.
+// Cards are true miniatures down to TITLES, then only their titles, large. Hovering a card whose
+// title is too small to read, or cut short, shows it.
+
+// How far Roam's own window is zoomed (⌘+ and ⌘−). The window's outer width doesn't change with
+// that zoom and its inner width does, but a docked panel narrows the inner width too, so the ratio
+// only picks which display density explains devicePixelRatio, which is exact.
+function pageZoom(w = window) {
+  const dpr = w.devicePixelRatio, ratio = w.outerWidth / w.innerWidth;
+  if (!(dpr > 0) || !(ratio > 0) || !isFinite(ratio)) return 1;
+  return [1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((d) => dpr / d).reduce((a, b) => (Math.abs(Math.log(b / ratio)) < Math.abs(Math.log(a / ratio)) ? b : a));
+}
+let hundredFor = null, hundredIs = SCREEN;
+// The board's CSS scale at 100%. Measured again only when the page's zoom changes: this runs on every frame.
+function hundred() {
+  const dpr = window.devicePixelRatio || 0;
+  if (dpr !== hundredFor) { hundredFor = dpr; hundredIs = SCREEN / pageZoom(); }
+  return hundredIs;
+}
+// The zoom the zoom bar shows, from the board's CSS scale.
+const zoomOf = (s = B.view.s) => s / hundred();
+
+// Sizes a card's large title to the card. A picture stays a picture.
+function bigTitle(c, el) {
+  const span = el.lastElementChild.firstElementChild, on = !!el._far && !el.classList.contains("wb-imgcard");
+  el.classList.toggle("wb-titled", on);
+  if (!on) return;
+  const h = cardRect(c).h, size = Math.min(BIG / zoomOf(), h * 0.7), html = c.note ? esc(el._far) : (contentOf(c) || {}).titleHtml || esc(el._far);
+  if (span._html !== html) { span.innerHTML = html; span._html = html; }
+  el._bigSmall = size < BIG / zoomOf();
+  el.style.setProperty("--big", size.toFixed(1) + "px");
+  el.style.setProperty("--lines", String(Math.max(1, Math.floor(h / (size * 1.25)))));
+}
+const bigCut = (el) => { const t = el.lastElementChild.firstElementChild; return !el.classList.contains("wb-titled") || el._bigSmall || t.scrollHeight > t.clientHeight + 1; };
 
 const TITLE_PX = 12; // card titles smaller than this on screen can't be read
 const arrowSize = (s) => clamp(ARROW * Math.sqrt(s / FAR), 5, ARROW);
@@ -3672,9 +3719,9 @@ function farTitle(c, ct) {
 // Shows the title of the card at `target` if it is too small to read there.
 // Shows the title of the card at `target` if it can't be read there, or not all of it.
 function peekAt(target) {
-  const el = B.view.s < FAR && !B.present && target.closest && target.closest(".wb-card");
-  const c = el && !el.classList.contains("wb-editing") && cardById(el.dataset.id);
-  const text = c && 22 * B.fs * B.view.s < TITLE_PX && el._far;
+  const el = zoomOf() < FAR && !B.present && target.closest && target.closest(".wb-card");
+  const c = el && !el.classList.contains("wb-editing") && cardById(el.dataset.id), root = B.els.root;
+  const text = c && (root.classList.contains("wb-titles") ? bigCut(el) : 26 * TEXT * B.fs * B.view.s < TITLE_PX) && el._far;
   if (!text) return hidePeek();
   if (B.peek && B.peek.id === c.id) return;
   hidePeek();
@@ -3774,14 +3821,14 @@ function inSight(r, a) {
 // The view with all of `b` in the middle of that space, at up to 100%.
 function viewOf(b, pad) {
   const a = openSpace();
-  const s = clamp(Math.min((a.width - pad * 2) / b.w, (a.height - pad * 2 - 50) / b.h), MIN_ZOOM, 1);
+  const s = clamp(Math.min((a.width - pad * 2) / b.w, (a.height - pad * 2 - 50) / b.h), MIN_ZOOM, hundred());
   return { s, x: a.left + a.width / 2 - (b.x + b.w / 2) * s, y: a.height / 2 + 25 - (b.y + b.h / 2) * s };
 }
 
 function fit(animate) {
   const ids = [...B.layout.cards.map((c) => c.id), ...B.layout.sections.map((s) => s.id)];
   const b = boundsOf(ids), a = openSpace();
-  const target = b ? viewOf(b, 90) : { x: a.left + a.width / 2, y: a.height / 2, s: 1 };
+  const target = b ? viewOf(b, 90) : { x: a.left + a.width / 2, y: a.height / 2, s: hundred() };
   if (animate) animateTo(target);
   else { B.view = target; applyView(); }
 }
@@ -4058,7 +4105,7 @@ function stepFind(d) {
 // Center the match; zoom in to a readable size if the board is far out.
 function goToHit(hit) {
   const vr = openSpace();
-  let s = B.view.s < 0.55 ? 0.9 : B.view.s;
+  let s = zoomOf() < 0.55 ? 0.9 * hundred() : B.view.s;
   s = Math.min(s, Math.max(MIN_ZOOM, (vr.width - 120) / hit.w), Math.max(MIN_ZOOM, (vr.height - 200) / hit.h));
   const cx = hit.x + hit.w / 2, cy = hit.y + Math.min(hit.h, (vr.height - 200) / s) / 2;
   animateTo({ s, x: vr.left + vr.width / 2 - cx * s, y: vr.height / 2 + 20 - cy * s }, 320);
@@ -4444,7 +4491,7 @@ function hitInfo(target) {
   }
   const card = target.closest(".wb-card");
   // Zoomed out to miniatures, a link is only part of its card.
-  if (card) return { kind: "card", id: card.dataset.id, link: B.view.s < FAR ? null : target.closest("[data-page], [data-ref], [data-href]") };
+  if (card) return { kind: "card", id: card.dataset.id, link: zoomOf() < FAR ? null : target.closest("[data-page], [data-ref], [data-href]") };
   const label = target.closest(".wb-sec-label");
   if (label) return { kind: "seclabel", id: label.closest(".wb-section").dataset.id, editing: label.getAttribute("contenteditable") === "true" };
   const edge = target.closest("[data-edge]");
@@ -5351,7 +5398,7 @@ function onKeyDown(e) {
     newNoteAt(p.x, p.y, { free: p.free });
   }
   else if (e.shiftKey && e.code === "Digit1") fit(true);
-  else if (e.shiftKey && e.code === "Digit0") { const c = viewCenterWorld(), a = openSpace(); animateTo({ s: 1, x: a.left + a.width / 2 - c.x, y: a.height / 2 - c.y }); }
+  else if (e.shiftKey && e.code === "Digit0") { const c = viewCenterWorld(), a = openSpace(), s = hundred(); animateTo({ s, x: a.left + a.width / 2 - c.x * s, y: a.height / 2 - c.y * s }); }
   else if (e.code === "Space" && !mod) {
     if (!B.space) { B.space = true; setGrab(); }
   } else if (mod && (k === "=" || k === "+")) zoomBy(1.25);
@@ -6176,7 +6223,7 @@ async function enterEdit(id, at) {
   let calledOff = false, to = null;
   // Bring the card to a readable zoom and into view (top-aligned when tall).
   // Wide cards zoom down until they fit the window, so editing never cuts off text.
-  const s = Math.min(B.view.s < 0.75 ? 1 : B.view.s, (a.width - 48) / r.w);
+  const s = Math.min(zoomOf() < 0.75 ? hundred() : B.view.s, (a.width - 48) / r.w);
   if (s === B.view.s) {
     // No further than it takes to show it, with room for the text to grow. Of a card too tall for that, some is enough.
     const all = r.h * s + GROW_ROOM, h = all + 48 > a.height ? 200 : all;

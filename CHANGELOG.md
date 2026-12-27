@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- From 30% zoom down, a card shows only its title, large and one size on screen. Hovering a title that is cut short shows all of it
+- The zoom percentage no longer depends on how far Roam's own window is zoomed (⌘+ and ⌘−). At a given percentage a board is always one size on screen
+- Card text is about 20% larger for its card, with slightly tighter lines
+- Dark mode is darker: a #181818 canvas with #242529 cards
+
 ## 1.4.2
 
 - Lines are about 15% thinner: 2.34px down to 42% zoom, easing to 1.28px below that. Selected and reference lines are thinner to match

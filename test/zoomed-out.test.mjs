@@ -20,6 +20,17 @@ test("lines keep 2.34px until 42%, then thin, but never below 1.28px", () => {
   assert.ok(lineWidth(0.2) < 2.34 && lineWidth(0.2) > lineWidth(0.1));
 });
 
+test("the page's own zoom is told from the display's density, also beside a docked panel", () => {
+  const { pageZoom } = fn, near = (a, b) => assert.ok(Math.abs(a - b) < 0.001, `${a} is not ${b}`);
+  near(pageZoom({ devicePixelRatio: 1.893, outerWidth: 2560, innerWidth: 1352 }), 1.893);
+  near(pageZoom({ devicePixelRatio: 1.893, outerWidth: 2560, innerWidth: 1000 }), 1.893);
+  near(pageZoom({ devicePixelRatio: 2, outerWidth: 1440, innerWidth: 1440 }), 1);
+  near(pageZoom({ devicePixelRatio: 2.4, outerWidth: 1440, innerWidth: 1200 }), 1.2);
+  near(pageZoom({ devicePixelRatio: 0.9, outerWidth: 1440, innerWidth: 1600 }), 0.9);
+  assert.equal(pageZoom({}), 1);
+  assert.equal(pageZoom({ devicePixelRatio: 2, outerWidth: 0, innerWidth: 0 }), 1);
+});
+
 // ---- on the board
 
 const card = (id, uid, x, y, more = {}) => ({ id, uid, x, y, w: 800, h: 700, ...more });
@@ -66,10 +77,10 @@ test("section labels keep their size on screen during a zoom, not only after it"
 // The board's zoom is a CSS transform, which thins a line's stroke with everything else
 // (non-scaling-stroke does not see it), so the lines layer carries the factor that undoes it.
 test("lines keep their weight on screen during a zoom, and stay easy to click", async () => {
-  const t = await open({ cards: [card("c1", "harbor-01", 0, 0), card("c2", "market-01", 2000, 0)], edges: [{ id: "e1", from: "c1", to: "c2" }] }, { s: 0.5 });
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0), card("c2", "market-01", 2000, 0)], edges: [{ id: "e1", from: "c1", to: "c2" }] }, { s: 0.6 });
   const svg = t.ext.B.els.edgesSvg;
-  assert.equal(svg.style["--ek"], "2.0000");
-  assert.equal(svg.style["--eh"], "2.0000");
+  assert.equal(svg.style["--ek"], "1.6667");
+  assert.equal(svg.style["--eh"], "1.6667");
   t.ext.B.view = { x: 0, y: 0, s: 0.1 };
   t.ext.fn.applyView();
   assert.equal(svg.style["--ek"], (1.28 / 2.34 / 0.1).toFixed(4));
@@ -101,6 +112,32 @@ test("lines run over a section's fill and behind its label", async () => {
   assert.ok(!el.style.background, "a fill on the section itself would cover the lines");
 });
 
+test("the zoom bar counts Roam's own zoom, so a board has one size on screen at a given percent", async () => {
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0)] }, { s: 0.6 });
+  const shown = () => t.ext.B.els.zoomLabel.textContent;
+  assert.equal(shown(), "50%");
+  Object.assign(t.page.window, { devicePixelRatio: 2, outerWidth: 2400 }); // innerWidth 1200: zoomed to 200%
+  await t.view({ x: 0, y: 0, s: 0.3 });
+  assert.equal(shown(), "50%");
+});
+
+test("from 30% down a card shows its title alone, one size on screen, cut to the card", async () => {
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0), card("e1", "empty-001", 2000, 0)] }, { s: 0.31 * 1.2 });
+  const on = () => t.root.classList.contains("wb-titles"), c1 = t.card("c1"), big = () => c1.querySelector(".wb-big");
+  assert.equal(on(), false);
+  await t.view({ x: 0, y: 0, s: 0.3 * 1.2 });
+  assert.equal(on(), true);
+  assert.ok(c1.classList.contains("wb-titled"));
+  assert.equal(big().firstElementChild.innerHTML, c1.querySelector(".wb-title").innerHTML);
+  assert.equal(c1.style["--big"], (16 / 0.3).toFixed(1) + "px");
+  assert.equal(c1.style["--lines"], String(Math.floor(700 / ((16 / 0.3) * 1.25))));
+  assert.ok(!t.card("e1").classList.contains("wb-titled"), "no title, nothing to show");
+  await t.view({ x: 0, y: 0, s: 0.15 * 1.2 });
+  assert.equal(c1.style["--big"], (16 / 0.15).toFixed(1) + "px");
+  await t.view({ x: 0, y: 0, s: 1.2 });
+  assert.equal(on(), false);
+});
+
 test("Fit shows the whole board", async () => {
   const sections = Array.from({ length: 8 }, (_, i) => sec("s" + i, i * 5000, "A rather long section title, number " + i, { w: 2500, h: 1500, y: 9000 }));
   const t = await open({ sections });
@@ -115,8 +152,9 @@ test("hovering a card too small to read shows its title, until the pointer or th
   t.over(t.card("c2"));
   assert.equal(t.peek(), "The market");
   t.over(t.card("c1"));
-  assert.equal(t.peek(), "The harbor");
+  assert.equal(t.peek(), null, "its large title says it");
   t.over(t.card("c2"));
+  assert.equal(t.peek(), "The market");
   t.over(t.ext.B.els.viewport);
   assert.equal(t.peek(), null);
   t.over(t.card("c2"));
