@@ -138,6 +138,11 @@ test("from 30% down a card shows its title alone, one size on screen, cut to the
   assert.equal(on(), false);
 });
 
+test("a card leaves room above its title, less when its set height is too short for it", async () => {
+  const t = await open({ cards: [card("c1", "harbor-01", 0, 0), card("c2", "market-01", 1000, 0, { h: 57 }), { id: "c3", uid: "harbor-01", x: 2000, y: 0, w: 360 }] }, { s: 1.2 });
+  assert.deepEqual(["c1", "c2", "c3"].map((id) => t.card(id).style["--pt"]), ["48px", "9px", "48px"]);
+});
+
 test("Fit shows the whole board", async () => {
   const sections = Array.from({ length: 8 }, (_, i) => sec("s" + i, i * 5000, "A rather long section title, number " + i, { w: 2500, h: 1500, y: 9000 }));
   const t = await open({ sections });
