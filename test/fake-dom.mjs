@@ -134,7 +134,7 @@ export function fakePage() {
       else if (close) { if (at !== into) at = at.parentElement; }
       else {
         const el = make(tag);
-        for (const [, k, v] of attrs.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) el.setAttribute(k, v ?? "");
+        for (const [, k, v] of attrs.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) el.setAttribute(k, (v ?? "").replace(/&(quot|lt|gt|amp);/g, (_, n) => ({ quot: '"', lt: "<", gt: ">", amp: "&" })[n]));
         at.append(el);
         if (!self && !VOID.test(tag)) at = el;
       }
@@ -233,6 +233,21 @@ export function realBoard(tree, more = {}) {
       ta.onblur = () => { if (roam.block(uid) && ta.value !== roam.block(uid).string) roam.api.data.block.update({ block: { uid, string: ta.value } }); };
       ta.focus();
     });
+  };
+  // As Roam draws a page, checked on 2026-12-30: its title, which a click turns into a box that renames
+  // the page, then its blocks, or a stand-in on a page without any, then the page's references.
+  roam.api.ui.components.renderPage = ({ uid, el }) => {
+    const title = page.make("h1", "rm-title-display", el);
+    title.addEventListener("click", () => {
+      const ta = page.make("textarea", "rm-title-textarea", el);
+      ta.value = roam.block(uid).title;
+      ta.onblur = () => { if (ta.value !== roam.block(uid).title) roam.api.data.page.update({ page: { uid, title: ta.value } }); };
+      ta.focus();
+    });
+    const { children } = roam.block(uid);
+    for (const kid of children) roam.api.ui.components.renderBlock({ uid: kid, el });
+    if (!children.length) page.make("div", "roam-block", el).id = "block-input-ghost";
+    for (const from of page.referring || []) roam.api.ui.components.renderBlock({ uid: from, el: page.make("div", "rm-reference-main", el) });
   };
   const localStorage = memoryStorage(); // the device's, so it outlasts a reload
   const globals = { ...clock.globals, localStorage, setTimeout, clearTimeout, performance, requestAnimationFrame, ...page.globals, console: { ...console, warn() {}, error() {}, info() {} }, ...more };

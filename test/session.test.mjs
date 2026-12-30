@@ -417,7 +417,7 @@ async function newCard(t, ta) {
   const { B } = t.ext, c = B.layout.cards.at(-1);
   const save = (uid, string) => t.clock.globals.setTimeout(() => t.roam.block(uid) && t.roam.api.data.block.update({ block: { uid, string } }), 60);
   const box = ta && Object.assign(el("TEXTAREA", { root: true }), { id: "block-input-x-" + (ta.uid || c.uid), value: ta.value, onblur: () => ta.saves != null && save(ta.uid || c.uid, ta.saves) });
-  const host = { querySelector: () => n.box || null, innerHTML: "" };
+  const host = { querySelector: () => n.box || null, querySelectorAll: () => (n.box ? [n.box] : []), innerHTML: "" };
   B.cardEls.set(c.id, { querySelector: () => host, classList: { add() {}, remove() {} }, firstElementChild: {} });
   B.editing = c.id;
   // The same block's text box in the card window. Leaving it stores what was typed.

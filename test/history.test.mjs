@@ -713,8 +713,9 @@ test("an entry another window dropped while the list was open is put back when i
   assert.equal((await t.list()).at(-1).raw, oldest.raw);
 });
 
+const SECTION = { id: "s1", x: 0, y: 0, w: 900, h: 600 }, LINE = { id: "e1", from: "c1", to: "c2" };
 test("an entry with a broken card, section or line changes nothing, and can't be chosen", async () => {
-  const ok = JSON.parse(withX(70)), good = { sections: [{ id: "s1" }], edges: [{ id: "e1" }] };
+  const ok = JSON.parse(withX(70)), good = { sections: [SECTION], edges: [LINE] };
   const broken = [
     ...[null, 3, {}, { id: "c3" }, { uid: "harbor" }, { note: true }].map((c) => ({ ...ok, ...good, cards: [...ok.cards, c] })),
     ...[null, "s", {}].flatMap((x) => [{ ...ok, sections: [x] }, { ...ok, edges: [x] }]),
@@ -731,7 +732,7 @@ test("an entry with a broken card, section or line changes nothing, and can't be
       assert.equal(t.backend.entries.size, 0);
     }
   }
-  const note = JSON.stringify({ ...ok, ...good, cards: [...ok.cards, { id: "n1", note: true, text: "" }] });
+  const note = JSON.stringify({ ...ok, ...good, cards: [...ok.cards, { id: "n1", note: true, text: "", x: 0, y: 0 }] });
   assert.equal(await opened().restore(note), true);
 });
 
@@ -839,8 +840,8 @@ test("an undo that begins while the watch keeps a copy, and changes nothing, doe
 
 test("the list says when, and how much is in each layout", () => {
   const { ext } = setup();
-  const many = JSON.stringify({ v: 1, cards: Array(57).fill(CARDS[0]), sections: Array(10).fill({ id: "s" }), edges: Array(38).fill({ id: "e" }) });
-  const one = JSON.stringify({ v: 1, cards: [CARDS[0]], sections: [{ id: "s" }], edges: [{ id: "e" }] });
+  const many = JSON.stringify({ v: 1, cards: Array(57).fill(CARDS[0]), sections: Array(10).fill(SECTION), edges: Array(38).fill(LINE) });
+  const one = JSON.stringify({ v: 1, cards: [CARDS[0]], sections: [SECTION], edges: [LINE] });
   const t = new Date(2026, 0, 5, 9, 41).getTime();
   const rows = [["auto", many], ["restore", one], ["unreadable", BAD], ["other-window", BAD]].map(([why, raw]) => ext.fn.historyRow({ t, why, raw }));
   assert.deepEqual(rows.map((r) => r.what), ["57 cards · 10 sections · 38 lines", "1 card · 1 section · 1 line", "Unreadable copy", "Unreadable copy"]);

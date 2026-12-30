@@ -4,8 +4,6 @@
 
 ![A Blackboard board: cards in colored sections, joined by arrows](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/board.png)
 
-**[Watch the demo](https://aaronj16.github.io/roam-blackboard/)** (just over three minutes, no sound)
-
 Every card is a real Roam block or page. Edit it on the board or in the outline and it changes in both. References keep working, because nothing is copied. The board itself stores only where things sit.
 
 ![The same board in dark mode](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/board-dark.png)
@@ -83,9 +81,13 @@ Thin dotted lines join cards that refer to each other. They show for the selecte
 
 Present, Compile and the **Outline** drawer (⇧O) read a board the same way:
 
+![The board with the Outline drawer open, listing every section and card in reading order](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/outline.png)
+
 1. **Lines first.** From the first item, follow the arrows. A line between cards in two sections orders those sections too.
 2. **Then layout.** Down each column, or across each row, whichever way the cards are laid out.
 3. **Loose cards last.** Cards outside every section and off every line go under "Not on the path". Notes are left out.
+
+![Presenting a board: one section fills the screen, with the slide number below](https://raw.githubusercontent.com/AaronJ16/roam-blackboard/main/images/present.png)
 
 **Compile…** (in the **⋯** menu) offers three shapes:
 

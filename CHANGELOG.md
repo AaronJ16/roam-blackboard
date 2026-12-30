@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2
+
+- A saved layout is checked before it is drawn: places and sizes must be numbers, and ids are escaped. In a shared graph, someone could have written a layout that ran a script when another person opened the board
+- Enter, or a double-click on the title, opens a page card at its first block. The cursor used to go in the page's title, where typing renamed the page. To rename a page from its card, open the card and click the title
+- A first save that Roam is slow to show stays where the board reads it back. It could be written to a second place that was then ignored, which lost later changes to the layout
+- A saved layout that isn't one, such as `{}`, no longer breaks opening the board. The board says that it can't be read and leaves it as it is
+
 ## 1.5.1
 
 - Cards have more room around their text, above the title most of all
