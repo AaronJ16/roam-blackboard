@@ -1003,7 +1003,8 @@ function makeStore(layoutUid) {
   // S.last is the layout text in Roam that this window knows: read here, or written here and seen
   // to arrive. S.writes are the texts sent since that Roam hasn't shown, oldest first. S.bad is text
   // that couldn't be read, which S.corrupt keeps from being written over.
-  const S = { mode: null, childUid: null, last: null, writes: [], had: layoutsKnown(layoutUid) };
+  // S.took is true once Roam has accepted a write to the props.
+  const S = { mode: null, childUid: null, last: null, took: false, writes: [], had: layoutsKnown(layoutUid) };
   S.note = (raw) => {
     if (raw == null) return;
     const k = hashOf(raw);
@@ -1017,11 +1018,12 @@ function makeStore(layoutUid) {
     try { return !api().pull("[:block/uid]", [":block/uid", layoutUid]); } catch (e) { return false; }
   };
   // The block has been made again, and is empty.
-  S.renew = () => { S.mode = S.childUid = S.last = null; S.writes = []; };
+  S.renew = () => { S.mode = S.childUid = S.last = null; S.took = false; S.writes = []; };
   const pullBlock = () => api().pull(LAYOUT_PULL, [":block/uid", layoutUid]);
   const parse = (raw) => {
     try {
       const parsed = JSON.parse(raw);
+      if (!validLayout(parsed)) throw new Error("not a layout");
       S.last = raw;
       S.note(raw);
       return parsed;
@@ -1029,7 +1031,7 @@ function makeStore(layoutUid) {
       // A layout we can't read must never be saved over: it may still be recoverable.
       S.corrupt = true;
       S.bad = raw;
-      console.warn("[blackboard] saved layout is not valid JSON; this board will not be saved", e);
+      console.warn("[blackboard] saved layout can't be read; this board will not be saved", e);
       return null;
     }
   };
@@ -1084,11 +1086,18 @@ function makeStore(layoutUid) {
     if (S.mode !== "child") {
       try {
         await api().data.block.update({ block: { uid: layoutUid, props: { [PROP_KEY]: json } } });
-        if (await S.shown(json, 200) || S.mode === "props") return;
+        S.took = true;
       } catch (e) {
         // Props work on this board, so only this save failed. A child block wouldn't be read next time.
-        if (S.mode === "props") throw e;
+        if (S.mode === "props" || S.took) throw e;
         console.warn("[blackboard] props write failed, using child block", e);
+      }
+      // Not shown yet doesn't mean lost, and once it shows, a child block wouldn't be read. Until a
+      // write has shown here, though, only seeing it tells that the props work.
+      if (S.took) {
+        const first = S.mode !== "props";
+        if (!(await S.shown(json, first ? SAVE_WAIT : 200)) && first) throw new Error("Roam hasn't shown the write");
+        return;
       }
     }
     const str = FENCE + "json\n" + json + "\n" + FENCE;
@@ -1117,7 +1126,14 @@ function makeStore(layoutUid) {
   return S;
 }
 
-const validLayout = (x) => !!x && [x.cards, x.sections, x.edges].every((a) => Array.isArray(a));
+// Anyone who can edit the graph can write a layout, so nothing in one is taken on trust: places and sizes
+// go into the page's HTML and must be numbers. A card without a size has its default one.
+const isText = (x) => typeof x === "string" && x !== "";
+const areNumbers = (...xs) => xs.every((x) => Number.isFinite(x));
+const validCard = (c) => !!c && isText(c.id) && (c.note === true || isText(c.uid)) && areNumbers(c.x, c.y, c.w ?? 0, c.h ?? 0);
+const validSection = (s) => !!s && isText(s.id) && areNumbers(s.x, s.y, s.w, s.h);
+const validEdge = (e) => !!e && isText(e.id) && isText(e.from) && isText(e.to);
+const validLayout = (x) => !!x && [[x.cards, validCard], [x.sections, validSection], [x.edges, validEdge]].every(([list, ok]) => Array.isArray(list) && list.every(ok));
 
 // The layout in `raw`, or null if it isn't one.
 function parseLayout(raw) {
@@ -1127,12 +1143,6 @@ function parseLayout(raw) {
   } catch (e) {
     return null;
   }
-}
-
-// The same, or null too if a card, section or line in it is too broken to draw.
-function soundLayout(raw) {
-  const x = parseLayout(raw), has = (o) => !!o && !!o.id;
-  return x && x.cards.every((c) => has(c) && (c.uid || c.note === true)) && x.sections.every(has) && x.edges.every(has) ? x : null;
 }
 
 // ---------------------------------------------------------------- layout history
@@ -1269,7 +1279,7 @@ const RESTORE_BUSY = "The board was busy, so nothing was restored. Try again.";
 // Puts an earlier layout on the board as one undoable step, once what it replaces is in history.
 // False if nothing was restored.
 async function restoreLayout(entry) {
-  const board = B, S = B.store, uid = B.layoutUid, next = entry.board === uid ? soundLayout(entry.raw) : null;
+  const board = B, S = B.store, uid = B.layoutUid, next = entry.board === uid ? parseLayout(entry.raw) : null;
   const refuse = (msg) => { if (B === board) toast(msg); return false; };
   if (!next) return false;
   if (B.undoBusy || B.drag || B.present) return refuse(RESTORE_BUSY);
@@ -1339,7 +1349,7 @@ function warnUnreadable() {
 
 // What the list says about an entry. `ok` is false if it can't be restored.
 function historyRow({ t, raw }) {
-  const x = soundLayout(raw), n = (list, one) => `${list.length} ${one}${list.length === 1 ? "" : "s"}`;
+  const x = parseLayout(raw), n = (list, one) => `${list.length} ${one}${list.length === 1 ? "" : "s"}`;
   return {
     when: new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
     what: x ? [n(x.cards, "card"), n(x.sections, "section"), n(x.edges, "line")].join(" · ") : "Unreadable copy",
@@ -2242,7 +2252,7 @@ async function saveLeaving(board) {
   await writeLayout(board);
 }
 
-const whyTheirs = (stored) => (soundLayout(stored) ? "other-window" : "unreadable");
+const whyTheirs = (stored) => (parseLayout(stored) ? "other-window" : "unreadable");
 const isTheirs = (board, stored) => stored != null && stored !== board.store.last;
 const autoDue = (board) => board.store.last != null && (board.histAt == null || Date.now() - board.histAt > HISTORY_EVERY);
 
@@ -3575,22 +3585,22 @@ function renderEdges() {
     const ra = frameById.get(e.from) || objRect(e.from), rb = frameById.get(e.to) || objRect(e.to);
     if (!ra || !rb) continue;
     const { d, mid } = linePath(e, ra, rb);
-    const sel = B.selEdge === e.id;
+    const sel = B.selEdge === e.id, id = esc(e.id);
     const cn = sel ? null : edgeColorName(e), col = cn && pal[cn] && edgeTone(cn, pal);
     if (col) used.add(cn);
     const mk = `url(#${sel ? "wb-arrow-sel" : col ? "wb-arrow-" + cn : "wb-arrow"})`, am = arrowsOf(e);
     const marker = (am !== "none" ? ` marker-end="${mk}"` : "") + (am === "both" ? ` marker-start="${mk}"` : "");
     const dim = isDim(e.from) || isDim(e.to) ? " wb-dim" : "";
-    const html = `<path class="wb-edge${sel ? " wb-sel" : ""}${e.dash ? " wb-dashed" : ""}${dim}" d="${d}"${marker}${col ? ` style="stroke:${col}"` : ""}/><path class="wb-edge-hit" data-edge="${e.id}" d="${d}"/>`;
+    const html = `<path class="wb-edge${sel ? " wb-sel" : ""}${e.dash ? " wb-dashed" : ""}${dim}" d="${d}"${marker}${col ? ` style="stroke:${col}"` : ""}/><path class="wb-edge-hit" data-edge="${id}" d="${d}"/>`;
     let it = dom.get(e.id);
     if (!it) { it = { el: document.createElementNS("http://www.w3.org/2000/svg", "g"), html: "" }; g.append(it.el); dom.set(e.id, it); }
     if (it.html !== html) { it.el.innerHTML = html; it.html = html; }
     live.add(e.id);
     const fd = B.find && B.find.edges.has(e.id) ? (B.find.cur === "e:" + e.id ? " wb-found wb-found-cur" : " wb-found") : "";
-    if (e.label) labels += `<div class="wb-elabel${dim}${fd}" data-edge="${e.id}" style="left:${mid.x}px;top:${mid.y}px">${esc(e.label)}</div>`;
+    if (e.label) labels += `<div class="wb-elabel${dim}${fd}" data-edge="${id}" style="left:${mid.x}px;top:${mid.y}px">${esc(e.label)}</div>`;
     if (sel) {
       const m0 = d.match(/^M\s*([-\d.e]+)[ ,]([-\d.e]+)/), m1 = d.match(/([-\d.e]+)[ ,]([-\d.e]+)\s*$/);
-      if (m0 && m1) ends = `<div class="wb-eend" data-edge="${e.id}" data-end="from" title="Drag to another card or dot" style="left:${m0[1]}px;top:${m0[2]}px"></div><div class="wb-eend" data-edge="${e.id}" data-end="to" title="Drag to another card or dot" style="left:${m1[1]}px;top:${m1[2]}px"></div>`;
+      if (m0 && m1) ends = `<div class="wb-eend" data-edge="${id}" data-end="from" title="Drag to another card or dot" style="left:${m0[1]}px;top:${m0[2]}px"></div><div class="wb-eend" data-edge="${id}" data-end="to" title="Drag to another card or dot" style="left:${m1[1]}px;top:${m1[2]}px"></div>`;
     }
   }
   for (const [a, b] of refLinesShown()) {
@@ -4195,7 +4205,7 @@ function placeFree(box, x, y) {
 // A line's toolbar goes beside the spot that was clicked, on whichever side covers
 // the least of the line (sampled along its real, routed path).
 function placeLineTools(box) {
-  const id = B.selEdge, path = B.els.edgesSvg.querySelector(`.wb-edge-hit[data-edge="${id}"]`);
+  const id = B.selEdge, path = [...B.els.edgesSvg.querySelectorAll(".wb-edge-hit")].find((p) => p.dataset.edge === id);
   const vr = B.els.viewport.getBoundingClientRect();
   if (!path) return placeFree(box, 20, 80);
   const m = path.getScreenCTM(), len = path.getTotalLength();
@@ -5355,7 +5365,7 @@ function onKeyDown(e) {
     return;
   }
   if (typing) {
-    if (cursorDue() && t.closest && t.closest(".wb-roam")) landCursor(t); // before this key goes in
+    if (cursorDue() && t.closest && t.closest(".wb-roam") && !isTitleBox(t)) landCursor(t); // before this key goes in
     // One Escape leaves the card: let Roam commit and blur first, then close the editor.
     if (e.key === "Escape" && B.editing && t.closest && t.closest(".wb-roam")) {
       const id = B.editing;
@@ -6218,6 +6228,10 @@ function landCursor(ta) {
   if (text) replaceRange(ta, o, o, text);
 }
 
+// What is typed in the box a page's title opens renames the page, so the cursor is never put there.
+const isTitleBox = (ta) => ta.classList.contains("rm-title-textarea");
+const textBoxIn = (host) => [...host.querySelectorAll("textarea")].find((ta) => !isTitleBox(ta)) || null;
+
 const GROW_ROOM = 100; // px, some four lines
 async function enterEdit(id, at) {
   if (!B || B.editing === id || B.entering === id) return;
@@ -6226,6 +6240,7 @@ async function enterEdit(id, at) {
   if (!c) return;
   const ct = contentOf(c);
   if (ct && ct.missing) return toast("That block no longer exists");
+  if (ct && ct.isPage && at && at.uid === c.uid) at = null; // a double-click on its title
   select([id]);
   B.due = { id, at, text: "" };
   const r = cardRect(c);
@@ -6292,20 +6307,25 @@ async function enterEdit(id, at) {
   // Put the cursor where the click landed, or at the end of the first line.
   setTimeout(async () => {
     if (!B || B.editing !== id) return;
-    let txt = at && at.uid ? [...host.querySelectorAll(".rm-block-text")].find((n) => (n.id || "").endsWith("-" + at.uid)) : null;
-    txt = txt || host.querySelector(".rm-block-text, .rm-title-display");
+    const textOfBlock = (uid) => [...host.querySelectorAll(".rm-block-text")].find((n) => (n.id || "").endsWith("-" + uid));
+    let txt = at && at.uid ? textOfBlock(at.uid) : null;
+    if (!txt && isPage) {
+      // The first block the card shows: not the page's board button, nor a block under its references.
+      const [first] = (contentOf(c) || {}).kids || [];
+      txt = first && textOfBlock(first[":block/uid"]);
+    } else txt = txt || host.querySelector(".rm-block-text");
     if (txt && !host.querySelector("textarea")) {
       for (const type of ["mousedown", "mouseup", "click"])
         txt.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
     }
     const { due } = B, mine = () => B && due && B.due === due && B.editing === id;
     for (let i = 0; i < 20 && mine(); i++) {
-      const ta = host.querySelector("textarea");
+      const ta = textBoxIn(host);
       if (ta && (!at || at.offset == null || (ta.id || "").endsWith("-" + at.uid))) return landCursor(ta);
       await sleep(25);
     }
     if (!mine()) return;
-    const ta = host.querySelector("textarea");
+    const ta = textBoxIn(host);
     if (ta) return landCursor(ta);
     B.due = null;
     if (due.text) toast(`Roam didn't open the card's text, so “${due.text}” wasn't typed`);
