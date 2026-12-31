@@ -878,7 +878,7 @@ function tableHtml(rows) {
     const cells = [];
     for (let n = r, g = 0; n && g < 40; g++) { cells.push(n); n = sortKids(n[":block/children"] || [])[0]; }
     const t = i === 0 ? "th" : "td";
-    return `<tr>${cells.map((c) => `<${t} data-uid="${c[":block/uid"]}">${md(c[":block/string"] || "")}</${t}>`).join("")}</tr>`;
+    return `<tr>${cells.map((c) => `<${t} data-uid="${esc(c[":block/uid"])}">${md(c[":block/string"] || "")}</${t}>`).join("")}</tr>`;
   });
   return `<div class="wb-table-wrap"><table class="wb-table">${trs.join("")}</table></div>`;
 }
@@ -893,7 +893,7 @@ function bodyHtml(kids, depth = 0, viewType) {
       .map((k) => {
         const hd = k[":block/heading"];
         let str = k[":block/string"] || "";
-        if (TABLE_RE.test(str)) return `<li class="wb-li-table" data-uid="${k[":block/uid"]}">${tableHtml(k[":block/children"])}</li>`;
+        if (TABLE_RE.test(str)) return `<li class="wb-li-table" data-uid="${esc(k[":block/uid"])}">${tableHtml(k[":block/children"])}</li>`;
         const kind = blockKind(str);
         if (kind === "quote") str = str.replace(/^>\s?/, "");
         if (kind === "callout") str = str.replace(CALLOUT_RE, "$1").trim();
@@ -901,7 +901,7 @@ function bodyHtml(kids, depth = 0, viewType) {
         const t = md(str);
         const inner = hd ? `<span class="wb-hd${hd}">${t}</span>` : t;
         const cls = [kind && "wb-li-" + kind, done && "wb-li-done"].filter(Boolean).join(" ");
-        return `<li data-uid="${k[":block/uid"]}"${cls ? ` class="${cls}"` : ""}><span class="wb-pull" title="Drag out to make this line a card"></span>${inner}${bodyHtml(k[":block/children"], depth + 1, k[":children/view-type"])}</li>`;
+        return `<li data-uid="${esc(k[":block/uid"])}"${cls ? ` class="${cls}"` : ""}><span class="wb-pull" title="Drag out to make this line a card"></span>${inner}${bodyHtml(k[":block/children"], depth + 1, k[":children/view-type"])}</li>`;
       })
       .join("") +
     `</${tag}>`
@@ -1947,14 +1947,17 @@ function holdBoard(board, over) {
 
 // For writes that don't hold the board: `over` is called, once, if Roam goes 5 seconds without
 // answering any of them. `ask` waits for the answer all the same.
-function watchWrites(over) {
-  const w = { late: false };
+// Once the extension is unloaded `ask` writes nothing more, and `over` isn't called. `load` is what
+// `unloads` was when the job began, for one that began before its first write.
+function watchWrites(over, load = unloads) {
+  const w = { late: false, stopped: () => load !== unloads };
   let timer = 0, waiting = 0;
   const start = () => {
     clearTimeout(timer);
-    if (waiting && !w.late) timer = setTimeout(() => { w.late = true; over(); }, SAVE_WAIT);
+    if (waiting && !w.late) timer = setTimeout(() => { w.late = true; if (!w.stopped()) over(); }, SAVE_WAIT);
   };
   w.ask = async (run) => {
+    if (w.stopped()) throw new Error("the extension was unloaded");
     waiting++;
     start();
     try {
@@ -2567,7 +2570,15 @@ async function openBoard(pageUid, pageTitle) {
     const left = [...closed.values()].find((b) => b.pageUid === pageUid && b.dirty);
     if (left) left.store.renew();
     layoutUid = left ? left.layoutUid : genUid();
-    await createBlock(pageUid, 0, { uid: layoutUid, string: BOARD_MARKER });
+    try {
+      await createBlock(pageUid, 0, { uid: layoutUid, string: BOARD_MARKER });
+    } catch (e) {
+      console.warn("[blackboard] the board's block couldn't be made", e);
+      if (turn !== opening) return;
+      const t = notice("Roam didn't accept the board's block, so the board wasn't opened.");
+      setTimeout(() => t.remove(), 9000);
+      return;
+    }
   }
   // Closed a moment ago and still saving: wait, or the layout read here would be the old one.
   while (saving.has(layoutUid)) await saving.get(layoutUid).done;
@@ -5504,10 +5515,11 @@ function onPaste(e) {
   pasteText(text);
 }
 // An upload can take minutes, so the board stays free meanwhile, and each file is an undo step of its
-// own. If the board has closed by then, the block still goes on its page.
+// own. If the board has closed by then, the block still goes on its page. Unloading the extension
+// ends it: nothing more is uploaded, written or said.
 async function addFiles(files, wx, wy, free) {
   if (!files.length) return;
-  const board = B, page = board.pageUid;
+  const board = B, page = board.pageUid, load = unloads, stopped = () => load !== unloads;
   const say = (msg, ...more) => (B === board ? toast(msg, ...more) : notice(msg));
   toast(`Uploading ${files.length} file${files.length > 1 ? "s" : ""}…`);
   const leftOut = (n) => notice(`The board closed during the upload. ${n} file${n > 1 ? "s are" : " is"} on the page “${board.pageTitle}”, but not on its board.`);
@@ -5516,7 +5528,8 @@ async function addFiles(files, wx, wy, free) {
   for (const f of files) {
     let res;
     try { res = await api().file.upload({ file: f, toast: { hide: true } }); }
-    catch (err) { console.error("[blackboard] upload failed", err); say(`Couldn't upload ${f.name}`); continue; }
+    catch (err) { console.error("[blackboard] upload failed", err); if (stopped()) return; say(`Couldn't upload ${f.name}`); continue; }
+    if (stopped()) return;
     const url = urlOf(res);
     if (!url) { say(`Couldn't upload ${f.name}`); continue; }
     const name = f.name.replace(/\.[^.]+$/, "").replace(/[\[\]]/g, "");
@@ -5530,7 +5543,7 @@ async function addFiles(files, wx, wy, free) {
     const writes = watchWrites(() => {
       say(`Roam hasn't answered, so ${f.name} isn't finished. Check the page “${board.pageTitle}”.`, [], { ms: 9000 });
       goOn();
-    });
+    }, load);
     const add = async () => {
       try {
         op.made = [string, 0, "bullet", []];
@@ -5541,11 +5554,15 @@ async function addFiles(files, wx, wy, free) {
           await writes.ask(() => createBlock(uid, 0, { string: kid }));
         }
       } catch (err) {
+        if (stopped()) return;
         console.error("[blackboard] a file's block failed", err);
         await takeBack([op], writes.ask); // a name without its file would only mislead
+        if (stopped()) return;
         return say(`Couldn't add ${f.name}`);
       }
-      if (!(await boardFree(board))) return writes.late ? leftOut(1) : left++;
+      const there = await boardFree(board);
+      if (stopped()) return;
+      if (!there) return writes.late ? leftOut(1) : left++;
       if (x === null) x = Math.max(wx - w / 2, least);
       const before = startStep(), id = "c_" + genUid(), at = { x: Math.round(x), y: Math.round(wy - 40) };
       B.layout.cards.push({ id, uid, ...(free ? freeSpot(at.x, at.y, w, 120) : at), w });
@@ -5558,6 +5575,7 @@ async function addFiles(files, wx, wy, free) {
       else made.push(id);
     };
     await Promise.race([add(), late]); // the next file doesn't wait for one Roam doesn't answer for
+    if (stopped()) return;
   }
   if (left) leftOut(left);
   if (B !== board || !made.length) return;
@@ -8015,9 +8033,11 @@ async function compile(shape = "document") {
     await writes.ask(() => api().data.page.create({ page: { title, uid: pageUid } }));
     await write(items, pageUid);
   } catch (e) {
+    if (writes.stopped()) return;
     console.error("[blackboard] compile failed", e);
     return say(`Roam didn't accept all of “${title}”, so that page is incomplete.`, [], { ms: 9000 });
   }
+  if (writes.stopped()) return;
   say(writes.late ? `Roam answered after all, and “${title}” is finished.` : `Compiled to “${title}”`, [["Open", async () => { if (await leaveBoard()) api().ui.mainWindow.openPage({ page: { uid: pageUid } }); }]]);
 }
 
@@ -8145,6 +8165,7 @@ const FONT_FACES = `
 
 // The first one to load wins; the other stays idle.
 let active = false, palette = null;
+let unloads = 0; // a job begun before the last one writes nothing more
 
 // Roam Depot hands over an API of the extension's own; the roam/js copy uses Roam's.
 function onload({ extensionAPI } = {}) {
@@ -8175,6 +8196,7 @@ function onload({ extensionAPI } = {}) {
 function onunload() {
   if (!active) return;
   active = false;
+  unloads++;
   opening++; // a board still on its way stays closed
   closeBoard();
   if (boardList) boardList.close();

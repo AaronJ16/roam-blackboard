@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.3
+
+- A block's id is escaped before a card is drawn, in lists and in tables, as line ids already were
+- Turning the extension off stops uploads and compiles that are under way. They used to go on writing blocks. What Roam already has stays where it is
+- If Roam refuses the block a new board needs, a message says that the board wasn't opened. Nothing used to happen
+
 ## 1.5.2
 
 - A saved layout is checked before it is drawn: places and sizes must be numbers, and ids are escaped. In a shared graph, someone could have written a layout that ran a script when another person opened the board

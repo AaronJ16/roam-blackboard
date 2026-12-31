@@ -1,5 +1,6 @@
 // What Roam's review of the extension asked for: a saved layout is checked before it is drawn, Enter
-// on a page card never writes in the page's title, and a slow first save stays where it is read from.
+// on a page card never writes in the page's title, a slow first save stays where it is read from,
+// unloading stops uploads and compiles, and a refused board block is reported.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeRoam, loadExt } from "./helpers.mjs";
@@ -179,4 +180,122 @@ test("a first save that Roam never shows is reported, not taken as saved", async
   assert.deepEqual(roam.block("layout").children, []);
   await S.write(layoutOf()); // the next try goes to the same place
   assert.deepEqual(make().read(), layoutOf());
+});
+
+// ---- After 1.5.2: a block's uid is escaped too
+
+test("a block's uid can't add anything to a card, in a list or in a table", () => {
+  const { bodyHtml } = loadExt({ roam: fakeRoam({ uid: "page", title: "Board" }) }).fn;
+  const kid = (uid, string, kids = []) => ({ ":block/uid": uid, ":block/string": string, ":block/children": kids });
+  const safe = "e1&quot;&gt;&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;";
+  for (const [what, kids, count] of [
+    ["a line", [kid(EVIL, "Tide")], 1],
+    ["a table and its cells", [kid(EVIL, "{{[[table]]}}", [kid(EVIL, "Head", [kid(EVIL, "Next")]), kid(EVIL, "Row")])], 4],
+  ]) {
+    const html = bodyHtml(kids);
+    assert.ok(!html.includes("<img"), what);
+    assert.equal(html.split(`data-uid="${safe}"`).length - 1, count, what);
+  }
+});
+
+// ---- After 1.5.2: nothing is written once the extension is unloaded
+
+const added = (t) => t.roam.block("town").children.map((u) => t.roam.block(u).string).filter((s) => !/^(\{\{blackboard\}\}|The )/.test(s));
+const pdf = (name) => ({ name, type: "application/pdf" });
+// Makes Roam's nth new block from now wait. `t.land()` lets it through.
+function holdBlock(t, n) {
+  const { block } = t.roam.api.data, { create } = block;
+  block.create = async (a) => { if (!--n) await new Promise((r) => { t.land = r; }); return create(a); };
+}
+
+test("a file still uploading when the extension is unloaded writes nothing, and no other file is uploaded", async () => {
+  for (const ok of [true, false]) {
+    const t = await open(layoutOf()), asked = [];
+    let finish;
+    t.roam.api.file.upload = ({ file }) => new Promise((yes, no) => { asked.push(file.name); finish = () => (ok ? yes("https://files.example.com/one.pdf") : no(new Error("no"))); });
+    t.ext.fn.addFiles([pdf("one.pdf"), pdf("two.pdf")], 300, 300);
+    await t.clock.advance(100);
+    t.ext.fn.onunload();
+    await t.clock.advance(100);
+    const before = t.roam.writes.length;
+    finish();
+    await t.clock.advance(12e3);
+    assert.deepEqual([t.roam.writes.length - before, asked, added(t), t.toasts()], [0, ["one.pdf"], [], []]);
+  }
+});
+
+test("loading the extension again doesn't carry on an upload from before", async () => {
+  const t = await open(layoutOf());
+  let finish;
+  t.roam.api.file.upload = () => new Promise((yes) => { finish = () => yes("https://files.example.com/one.pdf"); });
+  t.ext.fn.addFiles([pdf("one.pdf")], 300, 300);
+  await t.clock.advance(100);
+  t.ext.fn.onunload();
+  t.ext.fn.onload();
+  await t.clock.advance(100);
+  finish();
+  await t.clock.advance(12e3);
+  assert.deepEqual([added(t), t.toasts()], [[], []]);
+});
+
+test("a compile under way when the extension is unloaded stops at the block Roam has", async () => {
+  const t = await open(layoutOf());
+  holdBlock(t, 2);
+  t.ext.fn.compile("outline");
+  await t.clock.advance(100);
+  t.ext.fn.onunload();
+  await t.clock.advance(100);
+  const before = t.roam.writes.length;
+  t.land();
+  await t.clock.advance(12e3);
+  assert.deepEqual(t.roam.writes.slice(before).map(([m]) => m), ["data.block.create"]); // the one already sent
+  assert.deepEqual(t.toasts(), []);
+});
+
+test("Roam not answering a write says nothing once the extension is unloaded", async () => {
+  for (const start of [(t) => t.ext.fn.compile("outline"), (t) => t.ext.fn.addFiles([pdf("one.pdf")], 300, 300)]) {
+    const t = await open(layoutOf());
+    holdBlock(t, 1);
+    start(t);
+    await t.clock.advance(100);
+    assert.ok(t.land);
+    t.ext.fn.onunload();
+    await t.clock.advance(12e3);
+    assert.deepEqual(t.toasts(), []);
+  }
+});
+
+// ---- After 1.5.2: Roam refuses the board's block
+
+const REFUSED = "Roam didn't accept the board's block, so the board wasn't opened.";
+async function refusing() {
+  const t = await open(layoutOf(), [{ uid: "plain-001", title: "Plain" }]), { block } = t.roam.api.data;
+  const { create } = block;
+  block.create = async () => { throw new Error("refused"); };
+  t.accept = () => { block.create = create; };
+  return t;
+}
+
+test("a board whose block Roam refuses isn't opened, and says so", async () => {
+  const t = await refusing();
+  await Promise.all([t.ext.fn.openBoardFor("plain-001"), t.clock.advance(1500)]);
+  assert.equal(t.ext.B, null);
+  assert.deepEqual(t.toasts(), [REFUSED]);
+  await t.clock.advance(9000);
+  assert.deepEqual(t.toasts(), []);
+  t.accept(); // and trying again works
+  await Promise.all([t.ext.fn.openBoardFor("plain-001"), t.clock.advance(1500)]);
+  assert.equal(t.ext.B.pageUid, "plain-001");
+});
+
+test("a refused block says nothing if another board was asked for meanwhile", async () => {
+  const t = await refusing(), { block } = t.roam.api.data;
+  let refuse;
+  block.create = () => new Promise((_, no) => { refuse = () => no(new Error("refused")); });
+  const first = t.ext.fn.openBoardFor("plain-001");
+  await t.clock.advance(1500);
+  await Promise.all([t.ext.fn.openBoardFor("town"), t.clock.advance(1500)]);
+  refuse();
+  await Promise.all([first, t.clock.advance(1500)]);
+  assert.deepEqual([t.ext.B.pageUid, t.toasts()], ["town", []]);
 });
