@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  pages: write
 concurrency:
   group: publish
 jobs:
@@ -25,8 +24,6 @@ jobs:
           ref: gh-pages
           path: site
       - name: Copy the extension beside the demo page
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           cp extension.js README.md CHANGELOG.md site/
           cd site
@@ -35,6 +32,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish ${GITHUB_SHA::7}"
+          # This push starts the Pages build by itself.
           git push
-          # A push made with the workflow's own token doesn't start a Pages build.
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
